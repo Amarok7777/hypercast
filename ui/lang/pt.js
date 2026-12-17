@@ -82,7 +82,7 @@ T.pt = {
   helpSharp: "<p>Só é usado quando a imagem do celular é menor que o espaço dela na imagem de saída, por exemplo em 4K ou quando o celular envia uma resolução menor.</p><p><b>FSR 1</b> afia as bordas rapidamente. Os níveis de <b>IA</b> foram treinados com gráficos desenhados e combinam com jogos e anime; os melhores precisam de mais potência gráfica.</p>",
   helpMotion: "<p><b>Suave</b> calcula os quadros intermediários, por exemplo de 30 para 60 fps. A imagem chega meio quadro do celular mais tarde, 17 ms a 30 fps.</p><p><b>Instantâneo</b> prevê os próximos quadros em vez de esperar por eles. Sem atraso extra, um pouco menos preciso em bordas que se movem.</p><p>Se a placa de vídeo não acompanhar, o Hypercast baixa primeiro o nível de IA, depois a taxa de quadros, depois desliga a geração de quadros, e sobe de novo quando houver folga.</p>",
   helpPhone: "<p>Tamanhos menores mantêm o celular mais frio e economizam alguns milissegundos. O Hypercast amplia a imagem de novo.</p><p><b>H.265</b> precisa de cerca de um terço a menos de dados com a mesma qualidade, útil no Wi-Fi. Nem todo celular envia esse formato.</p><p>Mudanças aqui reconectam o celular por um instante.</p>",
-  helpCanvas: "<p>O tamanho de imagem que o OBS recebe, seja qual for o tamanho da janela de saída. Os tamanhos verticais são para TikTok, Shorts e Reels.</p>",
+  helpCanvas: "<p>O tamanho de imagem que o OBS recebe, seja qual for o tamanho da janela de saída. Os tamanhos verticais são para TikTok, Shorts e Reels.</p><p><b>Posição</b> coloca o celular em cima ou embaixo, por exemplo para deixar espaço para uma câmera ou o chat no formato vertical. Se o celular for maior que a imagem, mostra a parte de cima ou de baixo dele.</p>",
   helpLook: "<p><b>Luz ambiente</b> faz a luz da tela do celular cair sobre o fundo e pulsar com o grave.</p><p><b>Transparente</b> precisa de Permitir transparência marcado na Captura de jogo do OBS.</p>",
   helpTouch: "<p>Mostra aos espectadores onde seus dedos tocam o celular. O mapa de calor reúne os toques dos últimos minutos.</p>",
   helpReplay: "<p>O replay mostra os últimos segundos de novo em câmera lenta. Continua suave porque os quadros que faltam são calculados, e o som mantém o tom.</p><p>Os clipes vão para Vídeos › Hypercast na qualidade original do celular. <b>Gravar saída</b> salva o que o OBS recebe, com moldura, fundo e efeitos.</p>",
@@ -102,5 +102,10 @@ T.pt = {
   monAuto: "Onde a janela de saída estiver",
   monName: "Monitor {n}",
   monMain: "principal",
-  helpWindow: "<p><b>Tela cheia</b> mostra a imagem de saída sem bordas em um monitor. Esc, F11 ou um clique duplo ao lado do celular saem dela. O OBS continua recebendo a imagem completa.</p><p>O <b>círculo de toque</b> substitui a seta do Windows sobre a janela, fica preenchido ao clicar e some quando o mouse fica parado por 2,5 segundos. Aparece na live se Capturar cursor estiver ligado na Captura de jogo do OBS.</p>"
+  helpWindow: "<p><b>Tela cheia</b> mostra a imagem de saída sem bordas em um monitor. Esc, F11 ou um clique duplo ao lado do celular saem dela. O OBS continua recebendo a imagem completa.</p><p>O <b>círculo de toque</b> substitui a seta do Windows sobre a janela, fica preenchido ao clicar e some quando o mouse fica parado por 2,5 segundos. Aparece na live se Capturar cursor estiver ligado na Captura de jogo do OBS.</p>",
+  align: "Posição",
+  alTop: "Em cima",
+  alMiddle: "Centro",
+  alBottom: "Embaixo",
+  chatSt: { ready: "O chat joga! Digite um campo como b3", connecting: "Conectando a #{c}", unreachable: "Servidor do chat indisponível", lost: "Conexão do chat perdida, tentando de novo", modpause: "Pausado por um moderador", otherapp: "Pausado: outro app está aberto" }
 };

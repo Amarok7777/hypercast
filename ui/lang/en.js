@@ -82,7 +82,7 @@ T.en = {
   helpSharp: "<p>Only used when the phone picture is smaller than its place in the output picture, for example at 4K or when the phone sends a lower resolution.</p><p><b>FSR 1</b> sharpens edges quickly. The <b>AI</b> levels were trained on drawn graphics and suit games and anime; the better ones need more graphics power.</p>",
   helpMotion: "<p><b>Smooth</b> calculates the frames in between, for example from 30 to 60 fps. The picture arrives half a phone frame later, 17 ms at 30 fps.</p><p><b>Instant</b> predicts the next frames instead of waiting. No extra delay, slightly less precise at moving edges.</p><p>When the graphics card can't keep up, Hypercast first lowers the AI level, then the frame rate, then turns frame generation off, and goes back up once there is room again.</p>",
   helpPhone: "<p>Lower sizes keep the phone cooler and save a few milliseconds. Hypercast scales the picture back up.</p><p><b>H.265</b> needs about a third less data for the same quality, useful over Wi-Fi. Not every phone sends it.</p><p>Changes here reconnect the phone for a moment.</p>",
-  helpCanvas: "<p>The picture size OBS receives, however large the output window is. The vertical sizes are for TikTok, Shorts and Reels.</p>",
+  helpCanvas: "<p>The picture size OBS receives, however large the output window is. The vertical sizes are for TikTok, Shorts and Reels.</p><p><b>Position</b> moves the phone to the top or bottom, for example to leave room for a camera or chat in a vertical format. If the phone is larger than the picture, it shows its top or bottom part.</p>",
   helpLook: "<p><b>Glow</b> lets light from the phone's screen fall onto the backdrop and pulse with the bass.</p><p><b>Transparent</b> needs Allow transparency ticked in the Game Capture source in OBS.</p>",
   helpTouch: "<p>Shows viewers where your fingers touch the phone. The heatmap collects the touches of the last minutes.</p>",
   helpReplay: "<p>The replay shows the last seconds again in slow motion. It stays smooth because the missing frames are calculated, and the sound keeps its pitch.</p><p>Clips are saved to Videos › Hypercast in the phone's original quality. <b>Record output</b> saves what OBS receives, with frame, backdrop and effects.</p>",
@@ -102,5 +102,10 @@ T.en = {
   monAuto: "Where the output window is",
   monName: "Screen {n}",
   monMain: "main screen",
-  helpWindow: "<p><b>Fullscreen</b> shows the output picture borderless on one screen. Esc, F11 or a double-click beside the phone end it again. OBS keeps receiving the full picture.</p><p>The <b>touch circle</b> replaces Windows' arrow over the window, fills while you click and disappears when the mouse rests for 2.5 seconds. It shows on stream when Capture Cursor is on in OBS's Game Capture.</p>"
+  helpWindow: "<p><b>Fullscreen</b> shows the output picture borderless on one screen. Esc, F11 or a double-click beside the phone end it again. OBS keeps receiving the full picture.</p><p>The <b>touch circle</b> replaces Windows' arrow over the window, fills while you click and disappears when the mouse rests for 2.5 seconds. It shows on stream when Capture Cursor is on in OBS's Game Capture.</p>",
+  align: "Position",
+  alTop: "Top",
+  alMiddle: "Middle",
+  alBottom: "Bottom",
+  chatSt: { ready: "Chat plays! Type a cell like b3", connecting: "Connecting to #{c}", unreachable: "Chat server not reachable", lost: "Chat connection lost, trying again", modpause: "Paused by a moderator", otherapp: "Paused: another app is open" }
 };

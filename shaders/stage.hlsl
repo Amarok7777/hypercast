@@ -129,10 +129,10 @@ float3 Synthwave(float2 uv) {
     float2 p = (uv - float2(0.5, 0.56)) * float2(Canvas.x / Canvas.y, 1);
     float3 sky = lerp(float3(0.16, 0.02, 0.28), float3(0.02, 0.01, 0.09), saturate(-p.y * 1.9));
     sky += step(0.9975, Hash(floor(uv * Canvas / 3))) * 0.6 * saturate(-p.y * 3);
-    float r = length(p - float2(0, -0.12)), sun = smoothstep(0.232, 0.228, r);
-    float cut = p.y > -0.14 ? step(0.35, frac(p.y * 26)) : 1;
-    sky = lerp(sky, lerp(float3(1, 0.85, 0.25), float3(1, 0.12, 0.55), saturate((p.y + 0.34) * 2.6)), sun * cut);
-    sky += float3(0.9, 0.15, 0.5) * 0.22 * exp(-max(r - 0.23, 0) * 7);
+    float r = length(p - float2(0, -0.10)), sun = smoothstep(0.342, 0.338, r);
+    float cut = p.y > -0.16 ? step(0.35 + (p.y + 0.16) * 2.2, frac(p.y * 24)) : 1;     // the bands widen towards the horizon
+    sky = lerp(sky, lerp(float3(1, 0.85, 0.25), float3(1, 0.12, 0.55), saturate((p.y + 0.44) * 2.0)), sun * cut);
+    sky += float3(0.9, 0.15, 0.5) * 0.22 * exp(-max(r - 0.34, 0) * 7);
     if (p.y < 0) return sky;
     float z = 0.22 / (p.y + 0.012);
     float2 grid = float2(p.x * z * 2.2, z * 1.6 + Beat);
@@ -146,8 +146,11 @@ float4 main(float4 pos : SV_Position) : SV_Target {
     float2 p = pos.xy, uv = p / Canvas;
     float4 c = float4(0, 0, 0, 1);
     if (Backdrop == 1) {
+        // The phone's own picture, very soft and large, centred on the phone wherever it stands.
+        // Mirrored beyond its edges, so a phone at the top or bottom has no smeared rows below or above it.
         float ca = Canvas.x / Canvas.y, pa = PhonePx.x / PhonePx.y;
-        float2 q = (uv - 0.5) * (ca > pa ? float2(1, pa / ca) : float2(ca / pa, 1)) * 0.85 + 0.5;
+        float2 q = (p - Center) / Canvas * (ca > pa ? float2(1, pa / ca) : float2(ca / pa, 1)) * 0.85 + 0.5;
+        q = 1 - abs(1 - fmod(abs(q), 2));
         float3 s = Soft.SampleLevel(Lin, q, 0).rgb;
         c.rgb = saturate(lerp(Lum(s), s, 1.35) * 0.55);
         c.rgb += (Hash(p) - 0.5) / 255;
@@ -187,17 +190,29 @@ float4 main(float4 pos : SV_Position) : SV_Target {
     float3 body_ = 0;
     float cover = saturate(0.5 - sd);
     if (deep && cover < 1) {                                      // the visible side of the case
-        const int N = 18;
-        for (int k = 1; k <= N; k++) {
-            float z = R1.w * k / N;
-            float2 h = (o + d * ((z - o.z) / d.z)).xy;
-            float s = saturate(0.5 - Box(h, body, corner));
+        float2 back = (o + d * ((R1.w - o.z) / d.z)).xy;
+        if (min(sd, Box(back, body, corner)) < 1.5) {             // a ray that passes the case at all
+            // March to the first depth inside the case, then pin the edge down by halving the step.
+            const int N = 24;
+            float z0 = 0, z1 = R1.w, best = 1e9;
+            bool found = false;
+            for (int k = 1; k <= N && !found; k++) {
+                float z = R1.w * k / N, e = Box((o + d * ((z - o.z) / d.z)).xy, body, corner);
+                best = min(best, e);
+                if (e < 0) { z1 = z; found = true; } else z0 = z;
+            }
+            if (found)
+                for (int j = 0; j < 6; j++) {
+                    float zm = (z0 + z1) / 2;
+                    if (Box((o + d * ((zm - o.z) / d.z)).xy, body, corner) < 0) z1 = zm; else z0 = zm;
+                }
+            float s = saturate(0.5 - best);                        // smooth outline
             if (s > 0) {
+                float z = found ? z1 : R1.w * 0.5, t = z / R1.w;
+                float2 h = (o + d * ((z - o.z) / d.z)).xy;
                 float2 n = normalize(max(abs(h) - body + corner, 0.001) * sign(h));
-                float shade = 0.32 + 0.30 * dot(n, normalize(float2(-0.6, -0.8))) + 0.35 * exp(-pow((k - N * 0.3) / (N * 0.12), 2));
-                float3 rim = saturate(float3(0.62, 0.65, 0.72) * shade);
-                c = lerp(c, float4(rim, 1), s);
-                break;
+                float shade = 0.32 + 0.30 * dot(n, normalize(float2(-0.6, -0.8))) + 0.35 * exp(-pow((t - 0.3) / 0.12, 2));
+                c = lerp(c, float4(saturate(float3(0.62, 0.65, 0.72) * shade), 1), s);
             }
         }
     }

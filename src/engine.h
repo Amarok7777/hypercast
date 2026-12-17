@@ -36,6 +36,7 @@ public:
     void PushVideo(Packet&& p);
     void PushAudio(int64_t pts, const int16_t* pcm, int frames);
     void SetTouches(const std::vector<TouchPoint>& t);
+    void PointerTouch(float x, float y, bool down);   // a mouse touch, 0..1 of the picture as shown
     void PhoneGone();
 
     void PlayReplay();                                   // starts or stops an instant replay
@@ -104,7 +105,7 @@ private:
     std::deque<std::shared_ptr<Packet>> waiting;          // held back by the safety delay
     double hideUntil = 0;
     bool gone = false;
-    struct TouchEvent { double at; std::vector<TouchPoint> points; };
+    struct TouchEvent { double at; std::vector<TouchPoint> points; bool pointer = false; };
     std::deque<TouchEvent> touchQueue;
     ChatView chat;
     std::vector<wstring> shots;
@@ -150,6 +151,7 @@ private:
     // touch effects
     std::vector<Live> particles;
     std::map<int, std::pair<float, float>> fingers;      // in display orientation, 0..1
+    std::map<int, std::pair<float, float>> fingerSet[2]; // the same, from the phone's panel and from the mouse
     std::vector<float> heat = std::vector<float>(HEATN * HEATN);
     float heatMax = 1;
     bool heatUsed = false;
@@ -161,6 +163,8 @@ private:
     ComPtr<IDWriteFactory> dwrite;
     string overlayKey;
     bool overlayOn = false, wasHidden = false;
+
+    std::atomic<bool> idle{true};                         // no picture yet, or the phone went away
 
     // stage recording
     Recorder recorder;

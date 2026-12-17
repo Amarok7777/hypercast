@@ -27,7 +27,7 @@ void ChatPlays::Start(const string& channel, const string& server) {
         app = phone.FocusedApp();
         votes.clear();
         queue.clear();
-        status = "Connecting to #" + channel;
+        status = "connecting:" + channel;
     }
     thread = std::thread([this, channel, server] { Run(channel, server); });
 }
@@ -53,13 +53,13 @@ void ChatPlays::Run(string channel, string server) {
         nextTry = NowMs() + 5000;
         addrinfo hints{}, *res = nullptr;
         hints.ai_socktype = SOCK_STREAM;
-        if (getaddrinfo(host.c_str(), port.c_str(), &hints, &res) || !res) { std::lock_guard l(lock); status = "Chat server not reachable"; continue; }
+        if (getaddrinfo(host.c_str(), port.c_str(), &hints, &res) || !res) { std::lock_guard l(lock); status = "unreachable"; continue; }
         SOCKET s = socket(res->ai_family, SOCK_STREAM, 0);
         DWORD timeout = 500;
         setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (char*)&timeout, sizeof timeout);
         bool ok = connect(s, res->ai_addr, (int)res->ai_addrlen) == 0;
         freeaddrinfo(res);
-        if (!ok) { closesocket(s); std::lock_guard l(lock); status = "Chat server not reachable"; continue; }
+        if (!ok) { closesocket(s); std::lock_guard l(lock); status = "unreachable"; continue; }
         sock = s;
         // Read-only guest login: no password, nothing is ever sent to the chat.
         // Tags tell who is a moderator, VIP or subscriber.
@@ -74,7 +74,7 @@ void ChatPlays::Run(string channel, string server) {
             for (size_t e; (e = buf.find("\r\n")) != string::npos; buf.erase(0, e + 2)) {
                 string line = buf.substr(0, e);
                 if (line.rfind("PING", 0) == 0) { string pong = "PONG" + line.substr(4) + "\r\n"; send(s, pong.data(), (int)pong.size(), 0); }
-                else if (line.find(" 366 ") != string::npos) { std::lock_guard l(lock); status = "Chat plays! Type a cell like b3"; }
+                else if (line.find(" 366 ") != string::npos) { std::lock_guard l(lock); status = "ready"; }
                 // "@badges=moderator/1,...;... :user!user@user.tmi.twitch.tv PRIVMSG #channel :text"
                 string tags;
                 if (line[0] == '@') { size_t sp = line.find(' '); tags = line.substr(1, sp - 1); line = line.substr(sp + 1); }
@@ -92,7 +92,7 @@ void ChatPlays::Run(string channel, string server) {
         }
         SOCKET mine = sock.exchange(INVALID_SOCKET);
         if (mine != INVALID_SOCKET) closesocket(mine);
-        if (running) { std::lock_guard l(lock); status = "Chat connection lost, trying again"; }
+        if (running) { std::lock_guard l(lock); status = "lost"; }
     }
 }
 
@@ -103,7 +103,7 @@ void ChatPlays::Handle(const string& user, string text, int rank) {
     if (rank >= 3 && (t == "!pause" || t == "!resume" || t == "!weiter")) {   // moderators stop and start the game
         std::lock_guard l(lock);
         paused = t == "!pause";
-        status = paused ? "Paused by a moderator" : "Chat plays! Type a cell like b3";
+        status = paused ? "modpause" : "ready";
         votes.clear();
         queue.clear();
         return;
@@ -135,8 +135,8 @@ void ChatPlays::Act(const string&) {
         bool otherApp = !app.empty() && !nowApp.empty() && nowApp != app;
         if (app.empty()) app = nowApp;
         bool paused = otherApp || this->paused;
-        if (otherApp) status = "Paused: another app is open";
-        else if (!this->paused && status.rfind("Paused", 0) == 0) status = "Chat plays! Type a cell like b3";
+        if (otherApp) status = "otherapp";
+        else if (!this->paused && status == "otherapp") status = "ready";
         if (s.chatMode == 1) {
             if (windowEnd <= now) {
                 if (!votes.empty() && !paused) {

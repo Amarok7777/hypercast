@@ -40,15 +40,29 @@ void Engine::PushAudio(int64_t pts, const int16_t* pcm, int frames) {
     buffer.AddAudio(pts, pcm, frames);
 }
 void Engine::SetTouches(const std::vector<TouchPoint>& t) {
-    std::lock_guard l(inLock);
-    touchQueue.push_back({NowMs(), t});
-    if (touchQueue.size() > 500) touchQueue.pop_front();
+    {
+        std::lock_guard l(inLock);
+        touchQueue.push_back({NowMs(), t});
+        if (touchQueue.size() > 500) touchQueue.pop_front();
+    }
+    SetEvent(wake);                      // a still picture would otherwise start the effect up to 250 ms late
+}
+void Engine::PointerTouch(float x, float y, bool down) {
+    {
+        std::lock_guard l(inLock);
+        TouchEvent e{NowMs(), {}, true};
+        if (down) e.points.push_back({0, x, y});
+        touchQueue.push_back(e);
+        if (touchQueue.size() > 500) touchQueue.pop_front();
+    }
+    SetEvent(wake);
 }
 void Engine::PhoneGone() {
     buffer.Clear();
     {
         std::lock_guard l(inLock);
         gone = true;
+        idle = true;
         touchQueue.push_back({NowMs(), {}});
     }
     SetEvent(wake);
@@ -296,6 +310,7 @@ void Engine::Convert(Frame& f, const Picture& pic, bool pyramid) {
 }
 
 void Engine::NewFrame(const Picture& pic, double arrived, double speed) {
+    idle = false;
     const YuvInfo& i = pic.info;
     int64_t pts = pic.pts;
     Frame& old = frames[cur];

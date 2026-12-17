@@ -409,6 +409,8 @@ void Phone::ReadTouches(const string& serial) {
                 auto add = [&](const Slot& t) { points.push_back({t.id, t.x / float(maxX), t.y / float(maxY)}); };
                 if (typeA) { for (auto& t : frame) add(t); frame.clear(); }
                 else for (auto& [k, t] : slots) if (t.id >= 0) add(t);
+                static bool told = false;
+                if (!told && !points.empty()) { told = true; Log("first finger on the phone's panel"); }
                 onTouch(points);
                 curUsed = false;
             }

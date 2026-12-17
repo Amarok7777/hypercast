@@ -254,6 +254,7 @@ button.primary:hover { background: #fff; }
   <div class="group">
     <div class="row"><div class="seg pics" data-cols="3" data-key="canvas" data-opts="1 2 3 0 4 5" data-names="cv1440 cv1080 cv4k cvPhone cvV1080 cvV1440" data-pics="wide wide wide phoneshape tall tall"></div></div>
     <div class="row"><div class="label"><span data-t="zoom"></span><em data-show="zoom" data-pct></em></div><input type="range" data-key="zoom" min="0.5" max="1.3" step="0.01"></div>
+    <div class="row"><div class="label"><span data-t="align"></span></div><div class="seg pics" data-key="align" data-opts="1 0 2" data-names="alTop alMiddle alBottom" data-pics="alTop alMiddle alBottom"></div></div>
   </div>
   <h3 data-t="hLook" data-help="helpLook"></h3>
   <div class="group">
@@ -463,6 +464,9 @@ const PIC = {
   fComic: '<path d="M5 3.5h18v10H13l-4 3.5v-3.5H5z"/><path d="M9 7.5h10M9 10h6"/>',
   fAscii: '<text x="14" y="14" text-anchor="middle" font-size="10" font-family="Consolas, monospace" fill="currentColor" stroke="none">A#</text>',
   fThermal: '<path d="M14 2.5a2 2 0 0 0-2 2v7.5a3.5 3.5 0 1 0 4 0V4.5a2 2 0 0 0-2-2z"/><path d="M14 8v6"/>',
+  alTop: '<rect x="3" y="2.5" width="22" height="15" rx="1.5"/><rect x="11.5" y="4.5" width="5" height="6" rx=".8" fill="currentColor" stroke="none"/>',
+  alMiddle: '<rect x="3" y="2.5" width="22" height="15" rx="1.5"/><rect x="11.5" y="7" width="5" height="6" rx=".8" fill="currentColor" stroke="none"/>',
+  alBottom: '<rect x="3" y="2.5" width="22" height="15" rx="1.5"/><rect x="11.5" y="9.5" width="5" height="6" rx=".8" fill="currentColor" stroke="none"/>',
   curTouch: '<circle cx="14" cy="10" r="5.5"/><circle cx="14" cy="10" r="2.5" fill="currentColor" stroke="none" opacity=".35"/>',
   curWindows: '<path d="M11 3.5v12.5l3.2-3.1 2.3 4.6 2-1-2.3-4.5h4.3z"/>',
   curHidden: '<circle cx="14" cy="10" r="5.5" stroke-dasharray="1.6 2.2"/>'
@@ -499,7 +503,7 @@ function lang() {
 // A language without some text falls back to English for it.
 function merged(code) {
   const b = T.en, o = T[code] || {}, r = { ...b, ...o };
-  for (const k of ["st", "sub", "steps", "dev", "buildName", "toast"]) r[k] = { ...b[k], ...(o[k] || {}) };
+  for (const k of ["st", "sub", "steps", "dev", "buildName", "toast", "chatSt"]) r[k] = { ...b[k], ...(o[k] || {}) };
   return r;
 }
 function t(k) { return L[k] ?? k; }
@@ -605,6 +609,9 @@ function set(key, value) {
   render();
 }
 
+// Sets an element's content only when it changes: no flicker, and a click in progress isn't disturbed.
+function html(el, v) { if (el && el._html !== v) { el._html = v; el.innerHTML = v; } }
+
 function fill(r) { r.style.setProperty("--p", (r.value - r.min) / (r.max - r.min) * 100 + "%"); }
 
 // The shortcuts can be changed: click one, press the new keys.
@@ -655,14 +662,15 @@ function render() {
   $("#colourRow").style.display = s.backdrop === 4 ? "" : "none";
   if (document.activeElement !== $("#bgColour")) $("#bgColour").value = hex;
   if (document.activeElement !== $("#channel")) $("#channel").value = s.chatChannel;
-  $("#chatBtn").innerHTML = ico("chat") + `<span>${S.chatOn ? L.chatStop : L.chatStart}</span>`;
-  $("#chatStatus").textContent = S.chat;
+  html($("#chatBtn"), ico("chat") + `<span>${S.chatOn ? L.chatStop : L.chatStart}</span>`);
+  const [ck, carg] = (S.chat || "").split(":");
+  $("#chatStatus").textContent = L.chatSt[ck] ? L.chatSt[ck].replace("{c}", carg || "") : S.chat;
 
   // header: recording light, update
   const rec = S.recording > 0;
   $("#rec").hidden = !rec;
   $("#rec").textContent = "REC " + clock(S.recording);
-  $("#recBtn").innerHTML = ico(rec ? "stop" : "record") + `<span>${rec ? L.btnRecordStop + " " + clock(S.recording) : L.btnRecord}</span>`;
+  html($("#recBtn"), ico(rec ? "stop" : "record") + `<span>${rec ? L.btnRecordStop + " " + clock(S.recording) : L.btnRecord}</span>`);
   $("#updateBtn").hidden = !S.update;
   if (S.update) $("#updateBtn").textContent = `${L.updateTo} ${S.update}`;
   const loading = S.progress >= 0;
@@ -681,7 +689,7 @@ function render() {
   }
   $("#crashNotice").hidden = !S.crash || S.dock;
   // fullscreen: the button in the header, and the screen it opens on
-  $("#fullBtn").innerHTML = ico(S.fullscreen ? "fullExit" : "fullscreen");
+  html($("#fullBtn"), ico(S.fullscreen ? "fullExit" : "fullscreen"));
   tip($("#fullBtn"), (S.fullscreen ? L.fullExit : L.btnFull) + " · " + keyName(s.keyFull));
   const screens = S.screens || [];
   const mk = JSON.stringify(screens) + s.fullMonitor + curLang;
@@ -696,14 +704,14 @@ function render() {
   $("#checkBtn").disabled = S.checking;
 
   // tally: red means the viewers see something other than the phone
-  $("#replayBtn").innerHTML = ico(st.replaying ? "stop" : "replay") + `<span>${st.replaying ? L.btnReplayStop : L.btnReplay}</span>`;
+  html($("#replayBtn"), ico(st.replaying ? "stop" : "replay") + `<span>${st.replaying ? L.btnReplayStop : L.btnReplay}</span>`);
   $("#replayBtn").classList.toggle("on-air", st.replaying);
-  $("#hideBtn").innerHTML = ico(S.panic ? "eye" : "eyeoff") + `<span>${S.panic ? L.btnUnhide : L.btnHide}</span>`;
+  html($("#hideBtn"), ico(S.panic ? "eye" : "eyeoff") + `<span>${S.panic ? L.btnUnhide : L.btnHide}</span>`);
   $("#hideBtn").classList.toggle("on-air", S.panic);
   tip($("#replayBtn"), keyName(s.keyReplay));
   tip($("#clipBtn"), keyName(s.keyClip));
   tip($("#hideBtn"), keyName(s.keyHide));
-  $("#clipBtn").innerHTML = ico("scissors") + `<span>${L.btnClip}</span>`;
+  html($("#clipBtn"), ico("scissors") + `<span>${L.btnClip}</span>`);
   $("#panicFrame").classList.toggle("show", S.panic || st.hidden);
   renderKeys();
   $("#hotkeyWarn").textContent = S.keyFails ? L.hotkeyWarn : "";
@@ -717,7 +725,7 @@ function render() {
   const live = p.state === "live", bad = p.state === "failed" || p.state === "offline";
   $("#dot").className = "led" + (live ? " live" : bad ? " bad" : "");
   $("#title").textContent = live ? p.name : L.st[p.state];
-  $("#link").innerHTML = live ? ico(p.link === "wifi" ? "wifi" : "usb") : "";
+  html($("#link"), live ? ico(p.link === "wifi" ? "wifi" : "usb") : "");
   tip($("#link"), p.link === "wifi" ? L.wifiLink : L.usb);
   let sub = live ? (S.battery >= 0 ? `${L.battery} ${S.battery} %, ${num(S.temp)} °C` : "") : (L.sub[p.state] || "");
   if ((p.state === "nodebug" || p.state === "nodriver") && p.name) sub = p.name + ". " + sub;

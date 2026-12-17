@@ -29,6 +29,8 @@ MORE
 - Extras > Without cable: continue over Wi-Fi, or pair without any cable on
   Android 11 and newer (Developer options > Wireless debugging > Pair with code).
 - The layers row under the phone name gives the open app its own settings.
+- Layout > Position: the phone at the top, middle or bottom, for example to leave room
+  for a camera in a vertical stream.
 - Layout > Output window: the screen fullscreen opens on, and the mouse pointer over
   the window (a touch circle that also looks right on stream, Windows' arrow, or none).
 - The globe at the top switches the language: English, Deutsch, Español,
@@ -88,6 +90,8 @@ MEHR
 - Extras > Ohne Kabel: auf WLAN wechseln, oder ab Android 11 ganz ohne Kabel
   koppeln (Entwickleroptionen > Kabelloses Debugging > Über Kopplungscode koppeln).
 - Die Ebenen-Zeile unter dem Handynamen gibt der offenen App eigene Einstellungen.
+- Layout > Ausrichtung: das Handy oben, mittig oder unten, etwa um im Hochkant-Stream
+  Platz für eine Kamera zu lassen.
 - Layout > Ausgabefenster: auf welchem Bildschirm das Vollbild aufgeht, und der
   Mauszeiger über dem Fenster (Touch-Kreis, der auch im Stream gut aussieht,
   Windows-Pfeil oder unsichtbar).

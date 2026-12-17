@@ -82,7 +82,7 @@ T.tr = {
   helpSharp: "<p>Sadece telefon görüntüsü çıkış görüntüsündeki yerinden küçükse kullanılır, örneğin 4K'da veya telefon daha düşük çözünürlük gönderdiğinde.</p><p><b>FSR 1</b> kenarları hızlıca keskinleştirir. <b>YZ</b> seviyeleri çizim grafiklerle eğitildi, oyunlara ve animeye uyar; daha iyi olanlar daha fazla grafik gücü ister.</p>",
   helpMotion: "<p><b>Akıcı</b> ara kareleri hesaplar, örneğin 30'dan 60 fps'ye. Görüntü yarım telefon karesi geç gelir, 30 fps'de 17 ms.</p><p><b>Anında</b> sonraki kareleri beklemek yerine tahmin eder. Ek gecikme yok, hareketli kenarlarda biraz daha az hassas.</p><p>Ekran kartı yetişemezse Hypercast önce YZ seviyesini, sonra kare hızını düşürür, sonra kare üretimini kapatır ve yer açılınca yeniden yükseltir.</p>",
   helpPhone: "<p>Küçük boyutlar telefonu daha serin tutar ve birkaç milisaniye kazandırır. Hypercast görüntüyü yeniden büyütür.</p><p><b>H.265</b> aynı kalitede yaklaşık üçte bir daha az veri ister, Wi-Fi'de işe yarar. Her telefon bunu göndermez.</p><p>Buradaki değişiklikler telefonu kısa bir süre yeniden bağlar.</p>",
-  helpCanvas: "<p>Çıkış penceresi ne kadar büyük olursa olsun OBS'nin aldığı görüntü boyutu. Dikey boyutlar TikTok, Shorts ve Reels içindir.</p>",
+  helpCanvas: "<p>Çıkış penceresi ne kadar büyük olursa olsun OBS'nin aldığı görüntü boyutu. Dikey boyutlar TikTok, Shorts ve Reels içindir.</p><p><b>Konum</b> telefonu üste veya alta taşır; örneğin dikey formatta kamera veya sohbet için yer bırakmak için. Telefon görüntüden büyükse üst veya alt kısmını gösterir.</p>",
   helpLook: "<p><b>Işıltı</b> ekranın ışığını arka plana düşürür ve baslarla birlikte atar.</p><p><b>Saydam</b> için OBS'deki Oyun Yakalama'da Saydamlığa izin ver işaretli olmalı.</p>",
   helpTouch: "<p>İzleyicilere parmaklarının telefona nereden dokunduğunu gösterir. Isı haritası son dakikaların dokunuşlarını toplar.</p>",
   helpReplay: "<p>Tekrar, son saniyeleri ağır çekimde yeniden gösterir. Eksik kareler hesaplandığı için akıcı kalır ve ses perdesini korur.</p><p>Klipler telefonun orijinal kalitesinde Videolar › Hypercast klasörüne kaydedilir. <b>Çıkışı kaydet</b>, çerçeve, arka plan ve efektlerle OBS'nin aldığını kaydeder.</p>",
@@ -102,5 +102,10 @@ T.tr = {
   monAuto: "Çıkış penceresinin olduğu yer",
   monName: "Ekran {n}",
   monMain: "ana ekran",
-  helpWindow: "<p><b>Tam ekran</b>, çıkış görüntüsünü bir ekranda kenarlıksız gösterir. Esc, F11 veya telefonun yanına çift tık ile kapanır. OBS tam görüntüyü almaya devam eder.</p><p><b>Dokunma halkası</b> pencerenin üzerinde Windows okunun yerini alır, tıklarken dolar ve fare 2,5 saniye hareketsiz kalınca kaybolur. OBS'deki Oyun Yakalama'da İmleci yakala açıksa yayında görünür.</p>"
+  helpWindow: "<p><b>Tam ekran</b>, çıkış görüntüsünü bir ekranda kenarlıksız gösterir. Esc, F11 veya telefonun yanına çift tık ile kapanır. OBS tam görüntüyü almaya devam eder.</p><p><b>Dokunma halkası</b> pencerenin üzerinde Windows okunun yerini alır, tıklarken dolar ve fare 2,5 saniye hareketsiz kalınca kaybolur. OBS'deki Oyun Yakalama'da İmleci yakala açıksa yayında görünür.</p>",
+  align: "Konum",
+  alTop: "Üst",
+  alMiddle: "Orta",
+  alBottom: "Alt",
+  chatSt: { ready: "Sohbet oynuyor! b3 gibi bir alan yaz", connecting: "Bağlanılıyor: #{c}", unreachable: "Sohbet sunucusuna ulaşılamıyor", lost: "Sohbet bağlantısı koptu, yeniden deneniyor", modpause: "Bir moderatör duraklattı", otherapp: "Duraklatıldı: başka bir uygulama açık" }
 };

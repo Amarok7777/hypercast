@@ -273,6 +273,21 @@ static std::mutex settingsLock;
 static Settings settings;
 static std::once_flag settingsLoaded;
 
+string UiLanguage() {
+    static const string windows = [] {
+        switch (PRIMARYLANGID(GetUserDefaultUILanguage())) {
+            case LANG_GERMAN: return "de";
+            case LANG_SPANISH: return "es";
+            case LANG_FRENCH: return "fr";
+            case LANG_PORTUGUESE: return "pt";
+            case LANG_TURKISH: return "tr";
+            default: return "en";
+        }
+    }();
+    string l = GetSettings().lang;
+    return l == "de" || l == "en" || l == "es" || l == "fr" || l == "pt" || l == "tr" ? l : windows;
+}
+
 Settings GetSettings() {
     std::call_once(settingsLoaded, [] { settings.Load(); });
     std::lock_guard l(settingsLock);

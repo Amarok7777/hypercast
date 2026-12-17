@@ -14,7 +14,8 @@ void Engine::InitStage() {
     touchVs = gpu.Vs("touch_vs");
     touchPs = gpu.Ps("touch_ps");
     D3D11_BLEND_DESC b{};
-    b.RenderTarget[0] = {TRUE, D3D11_BLEND_ONE, D3D11_BLEND_ONE, D3D11_BLEND_OP_ADD, D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_OP_ADD, D3D11_COLOR_WRITE_ENABLE_ALL};
+    // Touch effects lie over the picture (premultiplied), instead of brightening it: on a white app an added light would not show.
+    b.RenderTarget[0] = {TRUE, D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_OP_ADD, D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_OP_ADD, D3D11_COLOR_WRITE_ENABLE_ALL};
     gpu.dev->CreateBlendState(&b, &addBlend);
     D3D11_RASTERIZER_DESC r{D3D11_FILL_SOLID, D3D11_CULL_NONE};
     gpu.dev->CreateRasterizerState(&r, &noCull);
@@ -68,6 +69,15 @@ void Engine::Layout() {
     if (!k && set.frame == 0 && set.zoom == 1) { v.phoneW = (float)cw; v.phoneH = (float)ch; }
     v.cx = std::round(cw / 2.f);
     v.cy = std::round(ch / 2.f);
+    if (set.align == 1 || set.align == 2) {
+        // Top or bottom: as close to the edge as the frame and its shadow allow. A phone larger than
+        // the canvas shows its top or bottom part.
+        float body = set.frame >= 2 ? std::round(std::min(v.phoneW, v.phoneH) * 0.028f) : 0;
+        float room = set.frame == 0 ? 0 : body + ch * (set.frame == 3 ? 0.05f : 0.025f);
+        float spare = (ch - v.phoneH) / 2;
+        float shift = spare >= 0 ? std::max(0.f, spare - room) : spare;
+        v.cy = std::round(ch / 2.f + (set.align == 1 ? -shift : shift));
+    }
     v.dist = std::max(cw, ch) * 1.5f;
     v.deep = set.frame == 3;
     if (v.deep) {
@@ -419,17 +429,21 @@ void Engine::Touches(double now, float dt) {
         l.vx = vx; l.vy = vy; l.life = l.span = life; l.grow = grow;
         particles.push_back(l);
     };
+    size_t before0 = particles.size();
+    bool fromPanel = false;
     for (auto& e : ready) {
+        fromPanel |= !e.pointer && !e.points.empty();
         std::map<int, std::pair<float, float>> down;
+        auto& before = fingerSet[e.pointer ? 1 : 0];
         for (auto& t : e.points) {
-            float x = t.x, y = t.y;
-            if (rot == 1) { x = t.y; y = 1 - t.x; }
-            else if (rot == 2) { x = 1 - t.x; y = 1 - t.y; }
-            else if (rot == 3) { x = 1 - t.y; y = t.x; }
+            float x = t.x, y = t.y;                    // the phone's panel reports the upright phone; the mouse the picture as shown
+            if (!e.pointer && rot == 1) { x = t.y; y = 1 - t.x; }
+            else if (!e.pointer && rot == 2) { x = 1 - t.x; y = 1 - t.y; }
+            else if (!e.pointer && rot == 3) { x = 1 - t.y; y = t.x; }
             down[t.id] = {x, y};
             float cx, cy, s = ToCanvas(x, y, cx, cy), ox = cx, oy = cy;
-            auto old = fingers.find(t.id);
-            bool pressed = old == fingers.end();
+            auto old = before.find(t.id);
+            bool pressed = old == before.end();
             if (!pressed) ToCanvas(old->second.first, old->second.second, ox, oy);
             float dx = cx - ox, dy = cy - oy, dist = std::hypot(dx, dy), hue = float(std::fmod(now / 4000 + t.id * 0.23, 1));
             if (set.touchFx == 1) {
@@ -443,10 +457,10 @@ void Engine::Touches(double now, float dt) {
                     add(ox + dx * i / n, oy + dy * i / n, unit * 0.045f * s, 0, hue, 0.5f, Rand(-1, 1) * unit * 0.02f, Rand(-1, 1) * unit * 0.02f, 0.45f, -unit * 0.07f);
                 if (pressed) add(cx, cy, unit * 0.04f, 1, hue, 1, 0, 0, 0.4f, unit * 0.2f);
             } else if (set.touchFx == 3) {
-                int n = pressed ? 26 : std::clamp(int(dist / (unit * 0.02f)), 0, 10);
+                int n = pressed ? 34 : std::clamp(int(dist / (unit * 0.016f)), 0, 12);
                 for (int i = 0; i < n; i++) {
                     float a = Rand(0, 6.283f), v = unit * Rand(0.2f, pressed ? 1.5f : 0.7f);
-                    add(cx, cy, unit * Rand(0.012f, 0.03f), 2, 0.06f + Rand(0, 0.09f) + (Rand(0, 1) > 0.85f ? 0.5f : 0), 1, cos(a) * v, sin(a) * v, Rand(0.25f, 0.7f), 0);
+                    add(cx, cy, unit * Rand(0.016f, 0.038f) * s, 2, 0.06f + Rand(0, 0.09f) + (Rand(0, 1) > 0.85f ? 0.5f : 0), 1, cos(a) * v, sin(a) * v, Rand(0.25f, 0.7f), 0);
                 }
                 if (pressed) add(cx, cy, unit * 0.12f, 0, 0.1f, 0.7f, 0, 0, 0.18f, unit * 0.2f);
             }
@@ -460,8 +474,13 @@ void Engine::Touches(double now, float dt) {
                 heatUsed = true;
             }
         }
-        fingers.swap(down);
+        before.swap(down);
+        fingers.clear();
+        for (auto& [id, p] : fingerSet[0]) fingers[id] = p;
+        for (auto& [id, p] : fingerSet[1]) fingers[1000 + id] = p;
     }
+    static bool told = false;
+    if (!told && fromPanel && particles.size() > before0) { told = true; Log("first touch effect from the phone's panel"); }
     if (heatUsed) {
         float keep = std::exp(-dt / 25);
         heatMax = 1.5f;
@@ -503,14 +522,45 @@ void Engine::Touches(double now, float dt) {
 }
 
 // --- texts on the stage -------------------------------------------------------------------------
+// Texts the viewers see, in the streamer's language.
+static wstring Words(const string& lang, const string& key) {
+    static const std::map<string, std::map<string, const wchar_t*>> t = {
+        {"brb", {{"en", L"Be right back"}, {"de", L"Gleich zurück"}, {"es", L"Vuelvo enseguida"}, {"fr", L"Je reviens tout de suite"}, {"pt", L"Já volto"}, {"tr", L"Hemen dönüyorum"}}},
+        {"hidden", {{"en", L"The screen is hidden for a moment"}, {"de", L"Der Bildschirm ist gerade ausgeblendet"}, {"es", L"La pantalla está oculta un momento"},
+                    {"fr", L"L'écran est masqué un instant"}, {"pt", L"A tela está oculta por um momento"}, {"tr", L"Ekran kısa süreliğine gizlendi"}}},
+        {"waiting", {{"en", L"Waiting for the phone"}, {"de", L"Warte auf das Handy"}, {"es", L"Esperando el móvil"}, {"fr", L"En attente du téléphone"}, {"pt", L"Aguardando o celular"}, {"tr", L"Telefon bekleniyor"}}},
+        {"replay", {{"en", L"REPLAY"}, {"de", L"REPLAY"}, {"es", L"REPETICIÓN"}, {"fr", L"RALENTI"}, {"pt", L"REPLAY"}, {"tr", L"TEKRAR"}}},
+        {"ready", {{"en", L"Chat plays! Type a cell like b3"}, {"de", L"Chat spielt mit! Schreib ein Feld wie b3"}, {"es", L"¡El chat juega! Escribe una casilla como b3"},
+                   {"fr", L"Le chat joue ! Écris une case comme b3"}, {"pt", L"O chat joga! Digite um campo como b3"}, {"tr", L"Sohbet oynuyor! b3 gibi bir alan yaz"}}},
+        {"connecting", {{"en", L"Connecting to #"}, {"de", L"Verbinde mit #"}, {"es", L"Conectando con #"}, {"fr", L"Connexion à #"}, {"pt", L"Conectando a #"}, {"tr", L"Bağlanılıyor: #"}}},
+        {"unreachable", {{"en", L"Chat server not reachable"}, {"de", L"Chat-Server nicht erreichbar"}, {"es", L"Servidor del chat no disponible"},
+                         {"fr", L"Serveur du chat injoignable"}, {"pt", L"Servidor do chat indisponível"}, {"tr", L"Sohbet sunucusuna ulaşılamıyor"}}},
+        {"lost", {{"en", L"Chat connection lost, trying again"}, {"de", L"Chat-Verbindung verloren, neuer Versuch"}, {"es", L"Conexión del chat perdida, reintentando"},
+                  {"fr", L"Connexion au chat perdue, nouvel essai"}, {"pt", L"Conexão do chat perdida, tentando de novo"}, {"tr", L"Sohbet bağlantısı koptu, yeniden deneniyor"}}},
+        {"modpause", {{"en", L"Paused by a moderator"}, {"de", L"Von einem Mod pausiert"}, {"es", L"Pausado por un moderador"}, {"fr", L"En pause par un modérateur"},
+                      {"pt", L"Pausado por um moderador"}, {"tr", L"Bir moderatör duraklattı"}}},
+        {"otherapp", {{"en", L"Paused: another app is open"}, {"de", L"Pausiert: eine andere App ist offen"}, {"es", L"En pausa: hay otra app abierta"},
+                      {"fr", L"En pause : une autre app est ouverte"}, {"pt", L"Pausado: outro app está aberto"}, {"tr", L"Duraklatıldı: başka bir uygulama açık"}}},
+    };
+    string k = key.substr(0, key.find(':'));
+    auto i = t.find(k);
+    if (i == t.end()) return Widen(key);
+    auto j = i->second.find(lang);
+    wstring s = j != i->second.end() ? j->second : i->second.at("en");
+    if (k == "connecting") s += Widen(key.substr(key.find(':') + 1));
+    return s;
+}
+
 void Engine::DrawOverlay() {
     ChatView cv;
     { std::lock_guard l(inLock); cv = chat; }
     EngineStats st = Stats();
     int cw = (int)view.canvasW, ch = (int)view.canvasH;
-    bool de = set.lang == "de", blink = int(NowMs() / 500) & 1;
+    string lang = UiLanguage();
+    bool blink = int(NowMs() / 500) & 1, waiting = idle && !replaying;
     string key;                                            // everything the texts depend on
     if (hide >= 1) key += "hide;";
+    if (waiting && hide < 1) key += Format("wait%.0f %.0f %.0f %.0f;", view.cx, view.cy, view.phoneW, view.phoneH);
     if (replaying) key += Format("rep%d;", blink);
     if (set.hud) key += Format("hud%.0f %.0f %.0f %d;", st.sourceFps, st.outputFps, st.delayMs, (int)g.battery);
     if (cv.on) {
@@ -519,7 +569,7 @@ void Engine::DrawOverlay() {
     }
     overlayOn = !key.empty() && d2d && dwrite;
     if (!overlayOn) { overlayKey.clear(); return; }
-    key += Format("%dx%d%d", cw, ch, de);
+    key += Format("%dx%d %s %.0f %.0f %.0f %.0f", cw, ch, lang.c_str(), view.cx, view.cy, view.phoneW, view.phoneH);
     if (key == overlayKey) return;
     overlayKey = key;
 
@@ -553,6 +603,16 @@ void Engine::DrawOverlay() {
         brush->SetColor(col);
         d2d->DrawText(s.c_str(), (UINT32)s.size(), f.Get(), D2D1::RectF(x, y, x + w, y + h), brush.Get());
     };
+    // How wide a text is at a given size, so it can be made to fit.
+    auto measure = [&](const wstring& s, float size, DWRITE_FONT_WEIGHT weight) {
+        ComPtr<IDWriteTextFormat> f;
+        ComPtr<IDWriteTextLayout> l;
+        DWRITE_TEXT_METRICS m{};
+        dwrite->CreateTextFormat(L"Segoe UI", nullptr, weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &f);
+        if (f && SUCCEEDED(dwrite->CreateTextLayout(s.c_str(), (UINT32)s.size(), f.Get(), 1e5f, 1e4f, &l)) && SUCCEEDED(l->GetMetrics(&m))) return m.widthIncludingTrailingWhitespace;
+        return size * 0.55f * s.size();
+    };
+    auto fit = [&](const wstring& s, float size, float room, DWRITE_FONT_WEIGHT weight) { return std::min(size, size * room / std::max(1.f, measure(s, size, weight))); };
     auto pill = [&](float x, float y, float w, float h, D2D1_COLOR_F col) {
         brush->SetColor(col);
         d2d->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + w, y + h), h / 2, h / 2), brush.Get());
@@ -575,7 +635,7 @@ void Engine::DrawOverlay() {
         }
         float h = u * 4.6f, w = u * 40, x = u * 3, y = ch - h * (1.6f + cv.votes.size() * 1.1f);
         pill(x, y, w, h, dark);
-        text(Widen(cv.status), x + h * 0.5f, y, w - h, h, h * 0.5f, white, false);
+        text(Words(lang, cv.status), x + h * 0.5f, y, w - h, h, h * 0.5f, white, false);
         int most = 1;
         for (auto& v : cv.votes) most = std::max(most, v.second);
         for (auto& v : cv.votes) {
@@ -587,10 +647,11 @@ void Engine::DrawOverlay() {
         }
     }
     if (replaying && hide < 1) {
-        float h = u * 5.4f, w = h * 5.0f, x = u * 4, y = u * 4;
+        wstring label = Words(lang, "replay") + Widen(Format("  %.2gx", replaySpeedNow));
+        float h = u * 5.4f, w = measure(label, h * 0.5f, DWRITE_FONT_WEIGHT_BOLD) + h * 1.5f, x = u * 4, y = u * 4;     // as wide as its text
         pill(x, y, w, h, dark);
         if (blink) { brush->SetColor(D2D1::ColorF(1, 0.25f, 0.3f)); d2d->FillEllipse(D2D1::Ellipse({x + h * 0.62f, y + h / 2}, h * 0.17f, h * 0.17f), brush.Get()); }
-        text(Widen(Format("REPLAY  %.2gx", replaySpeedNow)), x + h * 1.05f, y, w, h, h * 0.5f, white, false, DWRITE_FONT_WEIGHT_BOLD);
+        text(label, x + h * 1.05f, y, w, h, h * 0.5f, white, false, DWRITE_FONT_WEIGHT_BOLD);
     }
     if (set.hud && hide < 1) {
         string s = Format("%.0f \xE2\x86\x92 %.0f fps    %.0f ms", st.sourceFps, st.outputFps, st.delayMs);
@@ -599,9 +660,19 @@ void Engine::DrawOverlay() {
         pill(cw - w - u * 2, ch - h - u * 2, w, h, dark);
         text(Widen(s), cw - w - u * 2, ch - h - u * 2, w, h, h * 0.5f, white, true);
     }
-    if (hide >= 1) {
-        text(de ? L"Gleich zurück" : L"Be right back", 0, ch * 0.42f, (float)cw, u * 10, u * 8, white, true, DWRITE_FONT_WEIGHT_BOLD);
-        text(de ? L"Der Bildschirm ist gerade ausgeblendet" : L"The screen is hidden for a moment", 0, ch * 0.42f + u * 10, (float)cw, u * 5, u * 3, D2D1::ColorF(1, 1, 1, 0.65f), true, DWRITE_FONT_WEIGHT_NORMAL);
+    if (hide >= 1) {                                       // on the phone, wherever it stands, and never wider than it
+        wstring title = Words(lang, "brb"), line = Words(lang, "hidden");
+        float big = fit(title, std::min(u * 8, view.phoneW * 0.13f), view.phoneW * 0.86f, DWRITE_FONT_WEIGHT_BOLD);
+        float subSize = fit(line, std::min(u * 3, view.phoneW * 0.05f), view.phoneW * 0.86f, DWRITE_FONT_WEIGHT_NORMAL), x = view.cx - cw;
+        text(title, x, view.cy - big * 1.05f, cw * 2.f, big * 1.3f, big, white, true, DWRITE_FONT_WEIGHT_BOLD);
+        text(line, x, view.cy + big * 0.3f, cw * 2.f, subSize * 1.6f, subSize, D2D1::ColorF(1, 1, 1, 0.65f), true, DWRITE_FONT_WEIGHT_NORMAL);
+    } else if (waiting) {                                  // nothing to show yet, or the phone went away
+        wstring s = Words(lang, "waiting");
+        float h = std::min(u * 4.4f, view.phoneW * 0.09f), size = fit(s, h * 0.46f, view.phoneW * 0.8f, DWRITE_FONT_WEIGHT_NORMAL);
+        h = size / 0.46f;
+        float w = measure(s, size, DWRITE_FONT_WEIGHT_NORMAL) + h * 1.4f;
+        pill(view.cx - w / 2, view.cy - h / 2, w, h, dark);
+        text(s, view.cx - w / 2, view.cy - h / 2, w, h, size, D2D1::ColorF(1, 1, 1, 0.8f), true, DWRITE_FONT_WEIGHT_NORMAL);
     }
     d2d->EndDraw();
     d2d->SetTarget(nullptr);

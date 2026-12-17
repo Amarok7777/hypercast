@@ -82,7 +82,7 @@ T.fr = {
   helpSharp: "<p>Ne sert que lorsque l'image du téléphone est plus petite que sa place dans l'image de sortie, par exemple en 4K ou quand le téléphone envoie une résolution plus basse.</p><p><b>FSR 1</b> affine rapidement les contours. Les niveaux <b>IA</b> sont entraînés sur des graphismes dessinés et conviennent aux jeux et à l'anime ; les meilleurs demandent plus de puissance graphique.</p>",
   helpMotion: "<p><b>Fluide</b> calcule les images intermédiaires, par exemple de 30 à 60 ips. L'image arrive une demi-image du téléphone plus tard, 17 ms à 30 ips.</p><p><b>Instantané</b> prédit les images suivantes au lieu de les attendre. Aucun délai en plus, un peu moins précis sur les contours en mouvement.</p><p>Si la carte graphique ne suit pas, Hypercast baisse d'abord le niveau IA, puis la fréquence, puis coupe la génération d'images, et remonte dès qu'il y a de la marge.</p>",
   helpPhone: "<p>Les petites tailles gardent le téléphone plus frais et font gagner quelques millisecondes. Hypercast agrandit ensuite l'image.</p><p><b>H.265</b> demande environ un tiers de données en moins pour la même qualité, pratique en Wi-Fi. Tous les téléphones ne l'envoient pas.</p><p>Les changements ici reconnectent brièvement le téléphone.</p>",
-  helpCanvas: "<p>La taille d'image que reçoit OBS, quelle que soit la taille de la fenêtre de sortie. Les tailles verticales sont pour TikTok, Shorts et Reels.</p>",
+  helpCanvas: "<p>La taille d'image que reçoit OBS, quelle que soit la taille de la fenêtre de sortie. Les tailles verticales sont pour TikTok, Shorts et Reels.</p><p><b>Position</b> place le téléphone en haut ou en bas, par exemple pour laisser de la place à une caméra ou au chat en format vertical. Si le téléphone est plus grand que l'image, elle montre sa partie haute ou basse.</p>",
   helpLook: "<p><b>Halo</b> fait tomber la lumière de l'écran sur l'arrière-plan, au rythme des basses.</p><p><b>Transparent</b> nécessite de cocher Autoriser la transparence dans la Capture de jeu d'OBS.</p>",
   helpTouch: "<p>Montre aux spectateurs où tes doigts touchent le téléphone. La carte de chaleur réunit les touches des dernières minutes.</p>",
   helpReplay: "<p>Le ralenti remontre les dernières secondes. Il reste fluide car les images manquantes sont calculées, et le son garde sa hauteur.</p><p>Les clips sont enregistrés dans Vidéos › Hypercast dans la qualité d'origine du téléphone. <b>Enregistrer la sortie</b> sauvegarde ce que reçoit OBS, avec cadre, arrière-plan et effets.</p>",
@@ -102,5 +102,10 @@ T.fr = {
   monAuto: "Là où se trouve la fenêtre de sortie",
   monName: "Écran {n}",
   monMain: "principal",
-  helpWindow: "<p><b>Plein écran</b> affiche l'image de sortie sans bordure sur un écran. Échap, F11 ou un double-clic à côté du téléphone le quittent. OBS continue de recevoir l'image complète.</p><p>Le <b>cercle tactile</b> remplace la flèche de Windows au-dessus de la fenêtre, se remplit quand tu cliques et disparaît quand la souris reste immobile 2,5 secondes. Il apparaît dans le stream si Capturer le curseur est activé dans la Capture de jeu d'OBS.</p>"
+  helpWindow: "<p><b>Plein écran</b> affiche l'image de sortie sans bordure sur un écran. Échap, F11 ou un double-clic à côté du téléphone le quittent. OBS continue de recevoir l'image complète.</p><p>Le <b>cercle tactile</b> remplace la flèche de Windows au-dessus de la fenêtre, se remplit quand tu cliques et disparaît quand la souris reste immobile 2,5 secondes. Il apparaît dans le stream si Capturer le curseur est activé dans la Capture de jeu d'OBS.</p>",
+  align: "Position",
+  alTop: "Haut",
+  alMiddle: "Milieu",
+  alBottom: "Bas",
+  chatSt: { ready: "Le chat joue ! Écris une case comme b3", connecting: "Connexion à #{c}", unreachable: "Serveur du chat injoignable", lost: "Connexion au chat perdue, nouvel essai", modpause: "En pause par un modérateur", otherapp: "En pause : une autre app est ouverte" }
 };

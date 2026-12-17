@@ -146,7 +146,8 @@ struct PipeProcess {
     X(int, keyRecord, 1654)                                                                 \
     X(int, keyFull, 1653)      /* Ctrl+Shift+F6 */                                           \
     X(int, cursor, 1)          /* over the output window: 0 Windows arrow, 1 touch circle, 2 none */ \
-    X(int, fullMonitor, 0)     /* fullscreen on: 0 the window's screen, n the n-th screen */
+    X(int, fullMonitor, 0)     /* fullscreen on: 0 the window's screen, n the n-th screen */ \
+    X(int, align, 0)           /* the phone on the canvas: 0 middle, 1 top, 2 bottom */
 
 struct Settings {
 #define X(type, name, def) type name = def;
@@ -161,6 +162,7 @@ struct Settings {
 
 // Thread-safe access: take a copy, use the copy.
 Settings GetSettings();
+string UiLanguage();                         // the chosen language, or Windows' when none is chosen: de en es fr pt tr
 bool SetSetting(const string& key, const string& value);
 void ReplaceSettings(const Settings& s);
 

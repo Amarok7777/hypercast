@@ -324,7 +324,8 @@ static void CopyText(const string& s) {
 
 // --- commands from the control panel or the OBS dock ----------------------------------------------
 static void Command(const string& msg) {
-    auto f = Split(msg, '\t');
+    // One more tab keeps an empty last value ("set\tobsReplayScene\t" = don't switch); Split would drop it.
+    auto f = Split(msg + "\t", '\t');
     if (f.empty()) return;
     const string& c = f[0];
     if (c == "set" && f.size() >= 3) {
@@ -367,6 +368,18 @@ static void Command(const string& msg) {
     }
     else if (c == "shot") { wstring p = Stamp(L"png"); engine.SaveShot(p); Toast("shot-saved", p); }
     else if (c == "panic") g.panic = !g.panic;
+    else if (c == "testshot" && f.size() >= 2) engine.SaveShot(Widen(f[1]));          // test mode: a picture of the output
+    else if (c == "testtouch" && f.size() >= 3) {
+        // test mode: a finger on the upright phone at x y (0..1), moving to x2 y2 over ms, as the phone's panel reports it
+        float x = (float)atof(f[1].c_str()), y = (float)atof(f[2].c_str());
+        int ms = f.size() >= 4 ? atoi(f[3].c_str()) : 100;
+        float x2 = f.size() >= 6 ? (float)atof(f[4].c_str()) : x, y2 = f.size() >= 6 ? (float)atof(f[5].c_str()) : y;
+        std::thread([=] {
+            int steps = std::max(1, ms / 16);
+            for (int i = 0; i <= steps; i++) { float k = float(i) / steps; engine.SetTouches({{7, x + (x2 - x) * k, y + (y2 - y) * k}}); Sleep(16); }
+            engine.SetTouches({});
+        }).detach();
+    }
     else if (c == "reconnect") phone.Restart();
     else if (c == "openclips") ShellExecuteW(nullptr, L"open", ClipsDir().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     else if (c == "showfile") {
@@ -622,7 +635,10 @@ static LRESULT CALLBACK CanvasProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         GetClientRect(h, &r);
         int x, y, vw, vh;
         bool on = engine.CanvasToVideo(GET_X_LPARAM(l) / float(std::max(1L, r.right)), GET_Y_LPARAM(l) / float(std::max(1L, r.bottom)), x, y, vw, vh);
-        if (vw && (on || a != Phone::Down) && GetSettings().control) phone.Touch(a, -2, x, y, vw, vh);
+        if (vw && (on || a != Phone::Down) && GetSettings().control) {
+            phone.Touch(a, -2, x, y, vw, vh);
+            engine.PointerTouch((x + 0.5f) / vw, (y + 0.5f) / vh, a != Phone::Up);   // the touch effects show mouse touches too
+        }
         return on;
     };
     switch (m) {
@@ -948,6 +964,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         else if (a == L"--report") { o.report = v; i++; }
         else if (a == L"--irc") { o.irc = Narrow(v); i++; }
         else if (a == L"--panel-js") { panelScript = v; i++; }
+        else if (a == L"--panel-js-file") {                  // test mode: a longer script from a file
+            std::ifstream in(v, std::ios::binary);
+            panelScript = Widen(string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()));
+            i++;
+        }
         else if (a == L"--slow-gpu") g.slowGpu = (float)num();
         else if (a == L"--soft-decode") g.softDecode = true;
         else if (a == L"--tune") {

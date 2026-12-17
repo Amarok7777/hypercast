@@ -45,9 +45,10 @@ predicted frames (no extra delay). FSR 1 and three AI upscaling levels sharpen p
 resolution. If the graphics card falls behind, Hypercast lowers these settings by itself and raises them again
 once there is room.
 
-**Layout.** Landscape and vertical canvas sizes, a phone frame (also as a 3D phone) and a backdrop: blurred,
-aurora, synthwave, black, a colour of your choice or transparent. Glow, filters such as CRT, VHS or thermal,
-and touch effects that show viewers where you tap.
+**Layout.** Landscape and vertical canvas sizes, the phone at the top, middle or bottom, a phone frame (also as a
+3D phone) and a backdrop: blurred, aurora, synthwave, black, a colour of your choice or transparent. Glow,
+filters such as CRT, VHS or thermal, and touch effects that show viewers where you tap, with your fingers on the
+phone or with the mouse in the output window.
 
 **Output window and fullscreen.** The window can stay small, covered or minimised; OBS still receives the full
 canvas. Fullscreen opens borderless on the screen you choose, with the button in the panel, Ctrl+Shift+F6, F11

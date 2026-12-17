@@ -18,11 +18,17 @@ V main(uint v : SV_VertexID, uint i : SV_InstanceID) {
 }
 #else
 float4 main(V i) : SV_Target {
-    float r = length(i.q), a;
-    if (i.kind == 1) a = smoothstep(0.16, 0, abs(r - 0.82)) + 0.12 * smoothstep(0.9, 0.2, r);   // ring
-    else if (i.kind == 2) a = saturate(1 - abs(i.q.x)) * saturate(1 - abs(i.q.y)) * 1.6;         // streak
-    else a = exp(-r * r * 5) * saturate((1 - r) * 4) + 0.9 * smoothstep(0.30, 0.18, r);          // soft dot
-    a *= i.color.a;
-    return float4(i.color.rgb * a, saturate(a * 0.8));
+    float r = length(i.q), a, dark = 0;
+    if (i.kind == 1) {                                                                            // ring
+        a = smoothstep(0.16, 0, abs(r - 0.82)) + 0.12 * smoothstep(0.9, 0.2, r);
+        dark = smoothstep(0.09, 0, abs(r - 0.97)) * 0.4;                                          // a thin shadow line: it shows on white too
+    } else if (i.kind == 2) a = saturate(1 - abs(i.q.x)) * saturate(1 - abs(i.q.y)) * 1.6;       // streak
+    else {                                                                                        // soft dot
+        a = exp(-r * r * 5) * saturate((1 - r) * 4) + 0.9 * smoothstep(0.30, 0.18, r);
+        dark = smoothstep(1, 0.55, r) * smoothstep(0.2, 0.5, r) * 0.18;
+    }
+    a = saturate(a) * i.color.a;
+    dark *= i.color.a * (1 - a);
+    return float4(i.color.rgb * a, saturate(a + dark));                                           // premultiplied, laid over the picture
 }
 #endif

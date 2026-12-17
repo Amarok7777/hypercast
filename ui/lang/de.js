@@ -82,7 +82,7 @@ T.de = {
   helpSharp: "<p>Greift nur, wenn das Handybild kleiner ist als sein Platz im Ausgabebild, etwa bei 4K oder wenn das Handy eine geringere Auflösung sendet.</p><p><b>FSR 1</b> schärft Kanten schnell. Die <b>KI</b>-Stufen sind auf gezeichnete Grafik trainiert und passen zu Spielen und Anime; <b>Qualität</b> braucht die meiste Grafikleistung.</p>",
   helpMotion: "<p><b>Flüssig</b> berechnet Zwischenbilder, zum Beispiel von 30 auf 60 fps. Das Bild kommt dafür ein halbes Handybild später an, bei 30 fps sind das 17 ms.</p><p><b>Vorhersage</b> rechnet die nächsten Bilder voraus, statt auf sie zu warten. Keine zusätzliche Verzögerung, an bewegten Kanten etwas ungenauer.</p><p>Kommt die Grafikkarte nicht hinterher, senkt Hypercast erst die KI-Stufe, dann die Bildrate, dann schaltet es die Zwischenbilder ab, und geht wieder hoch, sobald Luft ist.</p>",
   helpPhone: "<p>Eine geringere Auflösung hält das Handy kühler und spart ein paar Millisekunden. Hypercast skaliert das Bild wieder hoch.</p><p><b>H.265</b> braucht bei gleicher Qualität etwa ein Drittel weniger Daten, praktisch über WLAN. Nicht jedes Handy sendet es.</p><p>Änderungen hier verbinden das Handy kurz neu.</p>",
-  helpCanvas: "<p>Die Bildgröße, die OBS bekommt, egal wie groß das Ausgabefenster ist. Die Hochkant-Formate sind für TikTok, Shorts und Reels.</p>",
+  helpCanvas: "<p>Die Bildgröße, die OBS bekommt, egal wie groß das Ausgabefenster ist. Die Hochkant-Formate sind für TikTok, Shorts und Reels.</p><p><b>Ausrichtung</b> setzt das Handy nach oben oder unten, etwa um im Hochkant-Format Platz für Kamera oder Chat zu lassen. Ist das Handy größer als das Bild, zeigt sie seinen oberen oder unteren Teil.</p>",
   helpLook: "<p><b>Leuchten</b> lässt Licht vom Handybildschirm auf den Hintergrund fallen, im Takt des Basses.</p><p><b>Transparent</b> braucht in OBS bei der Spielaufnahme ein Häkchen bei „Transparenz zulassen“.</p>",
   helpTouch: "<p>Zeigt den Zuschauern, wo deine Finger das Handy berühren. Die Heatmap sammelt die Berührungen der letzten Minuten.</p>",
   helpReplay: "<p>Das Replay zeigt die letzten Sekunden noch einmal in Zeitlupe. Sie bleibt flüssig, weil die fehlenden Bilder berechnet werden, und der Ton behält seine Tonhöhe.</p><p>Clips landen in Videos › Hypercast, in der Originalqualität vom Handy. <b>Ausgabe aufnehmen</b> speichert, was OBS bekommt, mit Rahmen, Hintergrund und Effekten.</p>",
@@ -102,5 +102,10 @@ T.de = {
   monAuto: "Wo das Ausgabefenster liegt",
   monName: "Bildschirm {n}",
   monMain: "Hauptbildschirm",
-  helpWindow: "<p><b>Vollbild</b> zeigt das Ausgabebild randlos auf einem Bildschirm. Esc, F11 oder ein Doppelklick neben das Handy beenden es wieder. OBS bekommt dabei weiter das volle Bild.</p><p>Der <b>Touch-Kreis</b> ersetzt über dem Fenster den Windows-Pfeil, füllt sich beim Klicken und verschwindet, wenn die Maus 2,5 Sekunden still liegt. Im Stream erscheint er, wenn bei der Spielaufnahme in OBS „Mauszeiger aufnehmen“ an ist.</p>"
+  helpWindow: "<p><b>Vollbild</b> zeigt das Ausgabebild randlos auf einem Bildschirm. Esc, F11 oder ein Doppelklick neben das Handy beenden es wieder. OBS bekommt dabei weiter das volle Bild.</p><p>Der <b>Touch-Kreis</b> ersetzt über dem Fenster den Windows-Pfeil, füllt sich beim Klicken und verschwindet, wenn die Maus 2,5 Sekunden still liegt. Im Stream erscheint er, wenn bei der Spielaufnahme in OBS „Mauszeiger aufnehmen“ an ist.</p>",
+  align: "Ausrichtung",
+  alTop: "Oben",
+  alMiddle: "Mitte",
+  alBottom: "Unten",
+  chatSt: { ready: "Chat spielt mit! Schreib ein Feld wie b3", connecting: "Verbinde mit #{c}", unreachable: "Chat-Server nicht erreichbar", lost: "Chat-Verbindung verloren, neuer Versuch", modpause: "Von einem Mod pausiert", otherapp: "Pausiert: eine andere App ist offen" }
 };
