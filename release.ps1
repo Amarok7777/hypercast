@@ -43,7 +43,10 @@ if ($LASTEXITCODE) { git commit -q -m "Hypercast $Version" 2>&1 | Out-Null; if (
 git push -q -u origin main 2>&1 | ForEach-Object { "$_" }
 if ($LASTEXITCODE) { throw 'push failed' }
 if (-not $Notes) { $Notes = "Hypercast $Version. Download Hypercast-Setup.exe and run it; installed copies update themselves." }
-gh release create "v$Version" "$root\release\Hypercast-Setup.exe" "$root\release\Hypercast-Setup.exe.sig" "$root\release\Hypercast-$Version-win64.zip" --title "Hypercast $Version" --notes $Notes
+# The notes go through a file: Windows PowerShell breaks quotation marks inside arguments to other programs.
+$notesFile = Join-Path $env:TEMP "hypercast-notes-$Version.md"
+[IO.File]::WriteAllText($notesFile, $Notes, (New-Object Text.UTF8Encoding $false))
+gh release create "v$Version" "$root\release\Hypercast-Setup.exe" "$root\release\Hypercast-Setup.exe.sig" "$root\release\Hypercast-$Version-win64.zip" --title "Hypercast $Version" --notes-file $notesFile
 if ($LASTEXITCODE) { throw 'release failed' }
 $ErrorActionPreference = 'Stop'
 "released https://github.com/$repo/releases/tag/v$Version"
