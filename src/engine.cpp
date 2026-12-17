@@ -308,7 +308,7 @@ void Engine::Motion(Frame& a, Frame& b) {
         Tex &pa = a.luma[k], &pb = b.luma[k];
         int gw = (pa.w + 7) / 8, gh = (pa.h + 7) / 8;
         gpu.Ensure(field[k], gw, gh, DXGI_FORMAT_R16G16B16A16_FLOAT);
-        struct { int size[2], parent[2]; int radius, refine; float lambda, zeroBonus; } c{{pa.w, pa.h}, {1, 1}, k == 4 ? 16 : 0, k == 4 ? 0 : 2, 0.0006f, 0.0015f};
+        struct { int size[2], parent[2]; int radius, refine; float lambda, zeroBonus; } c{{pa.w, pa.h}, {1, 1}, k == 4 ? 16 : 0, k == 4 ? 0 : 2, g.tune.lambda, g.tune.zeroBonus};
         if (k < 4) { c.parent[0] = field[k + 1].w; c.parent[1] = field[k + 1].h; }
         gpu.Run("motion", &c, sizeof c, {pa.srv.Get(), pb.srv.Get(), k < 4 ? field[k + 1].srv.Get() : nullptr}, {field[k].uav.Get()}, gw, gh, 4);
     }
@@ -322,7 +322,8 @@ void Engine::Motion(Frame& a, Frame& b) {
 ID3D11ShaderResourceView* Engine::Generate(Frame& a, Frame& b, float t) {
     if (!motionReady) { Motion(a, b); motionReady = true; }
     gpu.Ensure(between, b.rgb.w, b.rgb.h, DXGI_FORMAT_R8G8B8A8_UNORM);
-    struct { float size[2], t; int ahead; int grid[2]; float cutAt, k; } c{{(float)b.rgb.w, (float)b.rgb.h}, t > 1 ? t - 1 : t, t > 1, {fieldClean.w, fieldClean.h}, 0.075f, 45.f};
+    struct { float size[2], t; int ahead; int grid[2]; float cutAt, k, damp, still, pad[2]; } c{
+        {(float)b.rgb.w, (float)b.rgb.h}, t > 1 ? t - 1 : t, t > 1, {fieldClean.w, fieldClean.h}, g.tune.cutAt, g.tune.k, g.tune.damp, g.tune.still};
     gpu.Run("interp", &c, sizeof c, {a.rgb.srv.Get(), b.rgb.srv.Get(), a.luma[0].srv.Get(), b.luma[0].srv.Get(), fieldClean.srv.Get(), stat.srv.Get()}, {between.uav.Get()}, b.rgb.w, b.rgb.h);
     return between.srv.Get();
 }
@@ -384,7 +385,8 @@ string Engine::Bench(const std::vector<std::shared_ptr<Packet>>& clip) {
     if (clip.empty() || !d.Open(gpu.dev.Get(), clip[0]->width, clip[0]->height)) return "cannot decode\n";
     Frame f[3];
     int n = 0, count = 0, w = 0, h = 0;
-    double smooth = 0, blend = 0, repeat = 0, instant = 0, hold = 0;
+    double smooth = 0, blend = 0, repeat = 0, instant = 0, hold = 0, mSmooth = 0, mBlend = 0, mRepeat = 0, mInstant = 0, mHold = 0;
+    int moving = 0;
     std::vector<uint8_t> truth, made, prev, next, mix;
     for (auto& p : clip) d.Decode(*p, [&](ID3D11Texture2D* t, UINT s, const YuvInfo& i, int64_t) {
         int k = n++ % 2 ? 1 : 2;                     // odd frames are the hidden truth
@@ -399,17 +401,25 @@ string Engine::Bench(const std::vector<std::shared_ptr<Packet>>& clip) {
         gpu.Read(between.t.Get(), made, w, h);
         mix = prev;
         for (size_t x = 0; x < mix.size(); x++) mix[x] = uint8_t((prev[x] + next[x] + 1) / 2);
-        smooth += Psnr(made, truth);
-        blend += Psnr(mix, truth);
-        repeat += Psnr(prev, truth);
+        double a = Psnr(made, truth), b = Psnr(mix, truth), r = Psnr(prev, truth);
+        smooth += a;
+        blend += b;
+        repeat += r;
+        bool busy = r < 34;                          // only frames with real motion show differences
+        if (busy) { mSmooth += a; mBlend += b; mRepeat += r; moving++; }
         motionReady = false;                         // instant mode: guess the third frame from the first two
         Generate(f[0], f[1], 2.0f);
         gpu.Read(between.t.Get(), made, w, h);
-        instant += Psnr(made, next);
-        hold += Psnr(truth, next);
+        double ia = Psnr(made, next), ih = Psnr(truth, next);
+        instant += ia;
+        hold += ih;
+        if (busy) { mInstant += ia; mHold += ih; }
         count++;
     });
     if (!count) return "no frames\n";
-    return Format("%d frames %dx%d | between: generated %.2f dB, blended %.2f, repeated %.2f | ahead: generated %.2f dB, repeated %.2f\n",
-                  count, w, h, smooth / count, blend / count, repeat / count, instant / count, hold / count);
+    int m = std::max(moving, 1);
+    return Format("%d frames %dx%d | between: generated %.2f dB, blended %.2f, repeated %.2f | ahead: generated %.2f dB, repeated %.2f\n"
+                  "%d moving frames | between: generated %.2f dB, blended %.2f, repeated %.2f | ahead: generated %.2f dB, repeated %.2f\n",
+                  count, w, h, smooth / count, blend / count, repeat / count, instant / count, hold / count,
+                  moving, mSmooth / m, mBlend / m, mRepeat / m, mInstant / m, mHold / m);
 }

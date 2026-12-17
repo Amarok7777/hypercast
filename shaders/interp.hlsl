@@ -7,7 +7,7 @@ Texture2D<float4> Field : register(t4);
 Texture2D<float2> Stat : register(t5);
 RWTexture2D<unorm float4> Out : register(u0);
 SamplerState Lin : register(s0);
-cbuffer C : register(b0) { float2 Size; float T; int Ahead; int2 Grid; float CutAt, K; }
+cbuffer C : register(b0) { float2 Size; float T; int Ahead; int2 Grid; float CutAt, K, Damp, Still; float2 Pad; }
 
 static const float2 Tap[5] = {float2(0, 0), float2(-1.5, -0.5), float2(0.5, -1.5), float2(1.5, 0.5), float2(-0.5, 1.5)};
 
@@ -40,7 +40,7 @@ void main(uint3 id : SV_DispatchThreadID) {
         [unroll] for (int i = 0; i < 3; i++) v = VecSmooth(p - (T + 0.5) * v);
         float2 m = p - (T + 0.5) * v;
         float trust = saturate(1.4 - Vec(m / 8).z * 14);
-        float2 at = p - T * v * trust;
+        float2 at = p - T * Damp * v * trust;
         // keep fixed overlays such as scores and buttons where they are
         if (still < 0.006 && abs(PrevL.SampleLevel(Lin, at / Size, 0) - CurL.SampleLevel(Lin, at / Size, 0)) < 0.02) at = p;
         Out[id.xy] = CurC.SampleLevel(Lin, at / Size, 0);
@@ -48,7 +48,7 @@ void main(uint3 id : SV_DispatchThreadID) {
     }
 
     float m0 = Mismatch(p, 0);
-    if (m0 < 0.004) { Out[id.xy] = lerp(prev, cur, T); return; }
+    if (m0 < Still) { Out[id.xy] = lerp(prev, cur, T); return; }
     float2 g = p / 8 - 0.5, f = frac(g);
     int2 b = floor(g);
     float4 sum = 0;

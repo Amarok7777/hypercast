@@ -578,6 +578,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         else if (a == L"--irc") { o.irc = Narrow(v); i++; }
         else if (a == L"--panel-js") { panelScript = v; i++; }
         else if (a == L"--slow-gpu") g.slowGpu = (float)num();
+        else if (a == L"--tune") {
+            string s = Narrow(v);
+            size_t e = s.find('=');
+            float x = e == string::npos ? 0 : (float)atof(s.c_str() + e + 1);
+            string k = s.substr(0, e);
+            if (k == "lambda") g.tune.lambda = x; else if (k == "zero") g.tune.zeroBonus = x; else if (k == "k") g.tune.k = x;
+            else if (k == "cut") g.tune.cutAt = x; else if (k == "damp") g.tune.damp = x; else if (k == "still") g.tune.still = x;
+            i++;
+        }
         else if (a == L"--set") { string s = Narrow(v); size_t e = s.find('='); if (e != string::npos) SetSetting(s.substr(0, e), s.substr(e + 1)); i++; }
     }
     LocalFree(argv);

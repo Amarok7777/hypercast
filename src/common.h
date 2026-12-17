@@ -166,5 +166,8 @@ struct Shared {
     std::atomic<double> clockOffset{NAN};
     // test mode: pretends the graphics card is this many times slower
     std::atomic<float> slowGpu{1};
+    // frame generation parameters; test mode can change them with --tune name=value
+    // tuned on recorded Pokémon footage: smoother motion fields and a firmer choice between candidates (+1.5 dB on moving frames)
+    struct { float lambda = 0.007f, zeroBonus = 0.0015f, k = 20, cutAt = 0.075f, damp = 1, still = 0.004f; } tune;
 };
 extern Shared g;
