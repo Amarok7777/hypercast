@@ -35,9 +35,9 @@ and Hypercast checks that signature before it installs anything.
 
 **Ctrl+Shift+F9** hides the picture immediately, for example before you type a password.
 
-<img src="docs/panel.png" alt="The Hypercast control panel with the Layout tab open" width="340" align="right">
-
 ## Features
+
+<img src="docs/panel.png" alt="The Hypercast control panel with the Layout tab open" width="340" align="right">
 
 **Picture.** Decoding runs on the graphics card, in H.264 or H.265. Frame generation raises a 30 fps game to up to
 240 fps, either with interpolated frames (the smoothest result, half a phone frame of extra delay) or with
