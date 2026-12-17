@@ -36,6 +36,7 @@ void Engine::PushVideo(Packet&& p) {
 }
 void Engine::PushAudio(int64_t pts, const int16_t* pcm, int frames) {
     audio.Push(pcm, frames);
+    recorder.Sound(pcm, frames);
     buffer.AddAudio(pts, pcm, frames);
 }
 void Engine::SetTouches(const std::vector<TouchPoint>& t) {
@@ -53,6 +54,7 @@ void Engine::PhoneGone() {
     SetEvent(wake);
 }
 void Engine::PlayReplay() { replayToggle = true; SetEvent(wake); }
+void Engine::ToggleRecording(std::function<void(wstring)> done) { { std::lock_guard l(inLock); recordDone = done; } recordToggle = true; SetEvent(wake); }
 void Engine::SetChat(const ChatView& v) { std::lock_guard l(inLock); chat = v; }
 void Engine::SaveShot(const wstring& path) { { std::lock_guard l(inLock); shots.push_back(path); } SetEvent(wake); }
 EngineStats Engine::Stats() { std::lock_guard l(statLock); EngineStats s = stats; s.replaying = replaying; return s; }
@@ -81,8 +83,9 @@ void Engine::Loop() {
         bool moving = !particles.empty() || !fingers.empty() || set.glow > 0 || set.filter == 1 || set.filter == 3 ||
                       set.backdrop == 2 || set.backdrop == 5 || set.frame == 3 || hide > 0;
         double step = 1000.0 / std::clamp(set.targetFps, 60, 240);
-        double next = std::max(now, lastPresent + (moving ? step : set.vcam ? 66 : 250));   // the camera needs a steady feed
+        double next = std::max(now, lastPresent + (moving ? step : set.vcam ? 33 : 250));   // the camera needs a steady 30 fps
         if (!due.empty()) next = std::min(next, due.front().at);
+        { std::lock_guard l(inLock); if (!waiting.empty()) next = std::min(next, waiting.front()->arrived + std::clamp(set.safeDelay, 0, 2000)); }
         if (replaying) next = std::min(next, now + 2);
         if (next > now) {
             LARGE_INTEGER t;
@@ -95,23 +98,38 @@ void Engine::Loop() {
 
         std::vector<std::shared_ptr<Packet>> in;
         bool lost = false;
-        { std::lock_guard l(inLock); in.swap(incoming); std::swap(lost, gone); }
-        if (lost) { decoder.Close(); due.clear(); havePair = false; }
+        { std::lock_guard l(inLock); for (auto& p : incoming) waiting.push_back(p); incoming.clear(); std::swap(lost, gone); }
+        if (lost) { decoder.Close(); due.clear(); havePair = false; waiting.clear(); }
+        // Safety delay: pictures wait, so the privacy shield is always up before they are shown.
+        double hold = std::clamp(set.safeDelay, 0, 2000);
+        while (!waiting.empty() && waiting.front()->arrived + hold <= NowMs()) { in.push_back(waiting.front()); waiting.pop_front(); }
         for (auto& p : in) {
             statBytes += p->data.size();
-            if (!decoder.IsOpen(p->width, p->height)) {
-                if (!p->key || !decoder.Open(gpu.dev.Get(), p->width, p->height)) continue;
+            if (!decoder.IsOpen(p->width, p->height, p->hevc)) {
+                if (!p->key || !decoder.Open(gpu.dev.Get(), p->width, p->height, p->hevc)) continue;
                 havePair = false;
             }
             double t0 = NowMs(), arrived = p->arrived;
-            decoder.Decode(*p, [&](ID3D11Texture2D* t, UINT slice, const YuvInfo& i, int64_t pts) {
-                if (replaying) Convert(live, t, slice, i, false);
-                else NewFrame(t, slice, i, pts, arrived, 1);
+            decoder.Decode(*p, [&](const Picture& pic) {
+                if (replaying) Convert(live, pic, false);
+                else NewFrame(pic, arrived, 1);
             });
             std::lock_guard l(statLock);
             stats.decodeMs += (float(NowMs() - t0) - stats.decodeMs) * 0.05f;
         }
         if (replayToggle.exchange(false)) { if (replaying) EndReplay(); else BeginReplay(); }
+        if (recordToggle.exchange(false)) {
+            std::function<void(wstring)> done;
+            { std::lock_guard l(inLock); done = recordDone; }
+            if (recorder.On()) { wstring f = recorder.Stop(); if (done) done(f); }
+            else if (canvasW > 0) {
+                SYSTEMTIME st;
+                GetLocalTime(&st);
+                wchar_t name[96];
+                swprintf_s(name, L"\\Hypercast Stage %04d-%02d-%02d %02d-%02d-%02d.mp4", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+                if (!recorder.Start(gpu.dev.Get(), canvasW, canvasH, ClipsDir() + name) && done) done(L"");
+            }
+        }
         if (replaying) FeedReplay(NowMs());
 
         now = NowMs();
@@ -119,12 +137,15 @@ void Engine::Loop() {
         lastTick = now;
         Touches(now, dt);
         // privacy: hide at once, come back gently
-        bool wantHide = g.panic || (set.shieldAuto && (g.keyboardOpen || g.locked || g.shadeOpen));
+        bool raw = set.shieldAuto && (g.keyboardOpen || g.locked || g.shadeOpen);
+        // With a safety delay the pictures on screen are older than the check: keep the shield up that much longer.
+        if (raw) hideUntil = now + std::clamp(set.safeDelay, 0, 2000);
+        bool wantHide = g.panic || raw || now < hideUntil;
         hide = wantHide ? 1.f : std::max(0.f, hide - dt * 2.5f);
         bass += (g.bass - bass) * std::min(1.f, dt * (g.bass > bass ? 40 : 7));
         beat += dt * (0.5f + 1.6f * bass);
 
-        bool draw = now >= lastPresent + (moving ? step - 0.2 : set.vcam ? 64 : 240) || wantHide != wasHidden;
+        bool draw = now >= lastPresent + (moving ? step - 0.2 : set.vcam ? 32 : 240) || wantHide != wasHidden;
         if (wantHide != wasHidden) { wasHidden = wantHide; std::lock_guard l(statLock); stats.hidden = wantHide; }
         while (!due.empty() && due.front().at <= now + 0.3) {
             shownT = due.front().t;
@@ -146,6 +167,7 @@ void Engine::Loop() {
     decoder.Close();
     replayDecoder.Close();
     VcamClose();
+    if (recorder.On()) { wstring f = recorder.Stop(); if (recordDone) recordDone(f); }
     CoUninitialize();
 }
 
@@ -182,7 +204,7 @@ void Engine::WatchPerf(double now) {
 // --- instant replay: the original stream again, slower, with generated frames in between ----
 void Engine::BeginReplay() {
     cut = buffer.Cut(set.replaySeconds);
-    if (cut.video.size() < 5 || !replayDecoder.Open(gpu.dev.Get(), cut.video[0]->width, cut.video[0]->height)) return;
+    if (cut.video.size() < 5 || !replayDecoder.Open(gpu.dev.Get(), cut.video[0]->width, cut.video[0]->height, cut.video[0]->hevc)) return;
     cutAt = 0;
     replaySpeedNow = std::clamp(set.replaySpeed, 0.1f, 1.f);
     replayStart = NowMs() + 60;
@@ -204,8 +226,8 @@ void Engine::FeedReplay(double now) {
         if (p->pts >= cut.from && at > now) break;
         cutAt++;
         // frames before the wanted range are only decoded, not shown
-        replayDecoder.Decode(*p, [&](ID3D11Texture2D* t, UINT s, const YuvInfo& i, int64_t pts) {
-            if (pts >= cut.from) NewFrame(t, s, i, pts, at, replaySpeedNow);
+        replayDecoder.Decode(*p, [&](const Picture& pic) {
+            if (pic.pts >= cut.from) NewFrame(pic, at, replaySpeedNow);
         });
     }
 }
@@ -228,24 +250,44 @@ void Engine::EndReplay() {
 }
 
 // --- frames ---------------------------------------------------------------------------
-void Engine::Convert(Frame& f, ID3D11Texture2D* src, UINT slice, const YuvInfo& i, bool pyramid) {
-    D3D11_TEXTURE2D_DESC d;
-    src->GetDesc(&d);
-    // Shaders cannot read every driver's decoder textures, so take a copy.
-    if (gpu.Ensure(nv12, d.Width, d.Height, DXGI_FORMAT_NV12, false)) {
-        D3D11_SHADER_RESOURCE_VIEW_DESC v{};
-        v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-        v.Texture2D.MipLevels = 1;
-        v.Format = DXGI_FORMAT_R8_UNORM;
-        gpu.dev->CreateShaderResourceView(nv12.t.Get(), &v, nv12.srv.ReleaseAndGetAddressOf());
-        v.Format = DXGI_FORMAT_R8G8_UNORM;
-        gpu.dev->CreateShaderResourceView(nv12.t.Get(), &v, nv12Colour.ReleaseAndGetAddressOf());
+void Engine::Convert(Frame& f, const Picture& pic, bool pyramid) {
+    const YuvInfo& i = pic.info;
+    ID3D11ShaderResourceView *lumaSrv, *colourSrv;
+    float texW, texH;
+    if (pic.tex) {
+        D3D11_TEXTURE2D_DESC d;
+        pic.tex->GetDesc(&d);
+        // Shaders cannot read every driver's decoder textures, so take a copy.
+        if (gpu.Ensure(nv12, d.Width, d.Height, DXGI_FORMAT_NV12, false)) {
+            D3D11_SHADER_RESOURCE_VIEW_DESC v{};
+            v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+            v.Texture2D.MipLevels = 1;
+            v.Format = DXGI_FORMAT_R8_UNORM;
+            gpu.dev->CreateShaderResourceView(nv12.t.Get(), &v, nv12.srv.ReleaseAndGetAddressOf());
+            v.Format = DXGI_FORMAT_R8G8_UNORM;
+            gpu.dev->CreateShaderResourceView(nv12.t.Get(), &v, nv12Colour.ReleaseAndGetAddressOf());
+        }
+        gpu.ctx->CopySubresourceRegion(nv12.t.Get(), 0, 0, 0, 0, pic.tex, pic.slice, nullptr);
+        lumaSrv = nv12.srv.Get();
+        colourSrv = nv12Colour.Get();
+        texW = (float)d.Width;
+        texH = (float)d.Height;
+    } else {
+        // decoded on the processor: upload both planes
+        int w = (i.width + 1) & ~1, h = (i.height + 1) & ~1;
+        gpu.Ensure(memLuma, w, h, DXGI_FORMAT_R8_UNORM, false);
+        gpu.Ensure(memColour, w / 2, h / 2, DXGI_FORMAT_R8G8_UNORM, false);
+        gpu.ctx->UpdateSubresource(memLuma.t.Get(), 0, nullptr, pic.mem, pic.pitch, 0);
+        gpu.ctx->UpdateSubresource(memColour.t.Get(), 0, nullptr, pic.mem + size_t(pic.pitch) * pic.memHeight, pic.pitch, 0);
+        lumaSrv = memLuma.srv.Get();
+        colourSrv = memColour.srv.Get();
+        texW = (float)w;
+        texH = (float)h;
     }
-    gpu.ctx->CopySubresourceRegion(nv12.t.Get(), 0, 0, 0, 0, src, slice, nullptr);
     gpu.Ensure(f.rgb, i.width, i.height, DXGI_FORMAT_R8G8B8A8_UNORM);
     gpu.Ensure(f.luma[0], i.width, i.height, DXGI_FORMAT_R8_UNORM);
-    struct { float size[2], tex[2]; int bt709, full; float pad[2]; } c{{(float)i.width, (float)i.height}, {(float)d.Width, (float)d.Height}, i.bt709, i.fullRange};
-    gpu.Run("nv12", &c, sizeof c, {nv12.srv.Get(), nv12Colour.Get()}, {f.rgb.uav.Get(), f.luma[0].uav.Get()}, i.width, i.height);
+    struct { float size[2], tex[2]; int bt709, full; float pad[2]; } c{{(float)i.width, (float)i.height}, {texW, texH}, i.bt709, i.fullRange};
+    gpu.Run("nv12", &c, sizeof c, {lumaSrv, colourSrv}, {f.rgb.uav.Get(), f.luma[0].uav.Get()}, i.width, i.height);
     for (int k = 1; pyramid && k < 5; k++) {
         gpu.Ensure(f.luma[k], (f.luma[k - 1].w + 1) / 2, (f.luma[k - 1].h + 1) / 2, DXGI_FORMAT_R8_UNORM);
         float s[4] = {(float)f.luma[k].w, (float)f.luma[k].h};
@@ -253,12 +295,14 @@ void Engine::Convert(Frame& f, ID3D11Texture2D* src, UINT slice, const YuvInfo& 
     }
 }
 
-void Engine::NewFrame(ID3D11Texture2D* t, UINT slice, const YuvInfo& i, int64_t pts, double arrived, double speed) {
+void Engine::NewFrame(const Picture& pic, double arrived, double speed) {
+    const YuvInfo& i = pic.info;
+    int64_t pts = pic.pts;
     Frame& old = frames[cur];
     cur ^= 1;
     Frame& f = frames[cur];
     bool gen = set.frameGen != 0 || replaying;      // slow motion always needs generated frames
-    Convert(f, t, slice, i, gen);
+    Convert(f, pic, gen);
     f.pts = pts;
     f.arrived = arrived;
     f.pyramid = gen;
@@ -269,11 +313,13 @@ void Engine::NewFrame(ID3D11Texture2D* t, UINT slice, const YuvInfo& i, int64_t 
 
     if (gap > 1 && gap < 400) {
         intervals.push_back(gap);
-        if (intervals.size() > 15) intervals.pop_front();
+        if (intervals.size() > 5) intervals.pop_front();
     }
     std::vector<double> sorted(intervals.begin(), intervals.end());
     std::sort(sorted.begin(), sorted.end());
     double typical = sorted.empty() ? 16.7 : sorted[sorted.size() / 2];
+    // Motion starting after a still picture: follow the new pace at once instead of waiting for the median.
+    if (gap > 1 && gap < typical * 0.6) typical = gap;
     int m = std::clamp((int)std::lround(set.targetFps * typical / 1000), 1, 12);
 
     due.clear();
@@ -295,7 +341,7 @@ void Engine::NewFrame(ID3D11Texture2D* t, UINT slice, const YuvInfo& i, int64_t 
             delay = float(gap * (m - 1) / m);
         }
     } else due.push_back({now, 1});
-    g.videoDelayMs = replaying ? 0 : delay;
+    g.videoDelayMs = replaying ? 0 : delay + std::clamp(set.safeDelay, 0, 2000);   // sound waits as long as the picture
     std::lock_guard l(statLock);
     stats.sourceFps = float(1000 / typical / speed);
     stats.multiplier = (int)due.size();
@@ -382,16 +428,16 @@ static double Psnr(const std::vector<uint8_t>& a, const std::vector<uint8_t>& b)
 string Engine::Bench(const std::vector<std::shared_ptr<Packet>>& clip) {
     set = GetSettings();
     Decoder d;
-    if (clip.empty() || !d.Open(gpu.dev.Get(), clip[0]->width, clip[0]->height)) return "cannot decode\n";
+    if (clip.empty() || !d.Open(gpu.dev.Get(), clip[0]->width, clip[0]->height, false)) return "cannot decode\n";
     Frame f[3];
     int n = 0, count = 0, w = 0, h = 0;
     double smooth = 0, blend = 0, repeat = 0, instant = 0, hold = 0, mSmooth = 0, mBlend = 0, mRepeat = 0, mInstant = 0, mHold = 0;
     int moving = 0;
     std::vector<uint8_t> truth, made, prev, next, mix;
-    for (auto& p : clip) d.Decode(*p, [&](ID3D11Texture2D* t, UINT s, const YuvInfo& i, int64_t) {
+    for (auto& p : clip) d.Decode(*p, [&](const Picture& pic) {
         int k = n++ % 2 ? 1 : 2;                     // odd frames are the hidden truth
         if (k == 2) std::swap(f[0], f[2]);
-        Convert(f[k], t, s, i, true);
+        Convert(f[k], pic, true);
         if (k != 2 || n < 4) return;
         gpu.Read(f[0].rgb.t.Get(), prev, w, h);
         gpu.Read(f[1].rgb.t.Get(), truth, w, h);

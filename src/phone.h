@@ -3,8 +3,9 @@
 #include "common.h"
 
 struct TouchPoint { int id; float x, y; };   // 0..1 in the phone's natural (upright) orientation
+struct PhoneEntry { string serial, name; bool wireless; };
 
-enum class PhoneState { Starting, NoPhone, NoDebugging, Unauthorized, Offline, Connecting, Live, Failed };
+enum class PhoneState { Starting, NoPhone, NoDebugging, NoDriver, Unauthorized, Offline, Connecting, Live, Failed };
 
 class Phone {
 public:
@@ -39,6 +40,11 @@ public:
 
     // Wireless: keeps the phone reachable over Wi-Fi after the cable is unplugged.
     string GoWireless();            // "" when it worked, otherwise a reason key
+    string Pair(const string& address, const string& code);   // Android 11+: pairing code from the phone
+    std::vector<PhoneEntry> Phones();                         // every phone adb can use right now
+    string Serial();
+    string AppLabel(const string& package);                   // the name the phone shows, "" if unknown
+    string DriverBrand();                                     // "samsung" or "other" while the driver is missing
     void EndWireless();
     bool Wireless();
     bool CanControl() const { return controlSock != INVALID_SOCKET; }
@@ -58,10 +64,15 @@ private:
     std::thread thread;
     std::atomic<bool> running{false}, alive{false}, restart{false};
     std::atomic<int> sessions{0};
+    std::atomic<double> lastInput{0};                // last touch or button on the phone
     std::atomic<PhoneState> state{PhoneState::Starting};
     std::atomic<SOCKET> videoSock{INVALID_SOCKET}, audioSock{INVALID_SOCKET}, controlSock{INVALID_SOCKET};
     std::mutex textLock, sendLock;
     string name, problem, focusedApp, currentSerial;
+    std::vector<PhoneEntry> phones;
+    std::map<string, string> names;              // serial -> model, asked once
+    std::map<string, string> labels;             // package -> app name
+    string driverBrand;
 };
 
 // Name of a phone Windows sees on USB, even when debugging is off (for example "Galaxy S24").

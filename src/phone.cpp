@@ -1,4 +1,6 @@
 #include "phone.h"
+#include <cfgmgr32.h>
+#include "decoder.h"
 #include <devguid.h>
 #include <random>
 #include <setupapi.h>
@@ -8,6 +10,7 @@ static const char* SERVER_VERSION = "5.1";   // must match third_party/scrcpy/sc
 static const char* SERVER_PATH = "/data/local/tmp/scrcpy-server.jar";
 
 static wstring AdbPath() { return ExeDir() + L"\\engine\\adb.exe"; }
+static bool WifiSerial(const string& s) { return s.find(':') != string::npos || s.find("_adb-tls") != string::npos; }
 
 wstring Phone::Adb(const string& serial, const string& args) const {
     return L"\"" + AdbPath() + L"\" " + (serial.empty() ? L"" : L"-s " + Widen(serial) + L" ") + Widen(args);
@@ -34,6 +37,27 @@ string UsbPhoneName() {
     for (DWORD i = 0; found.empty() && SetupDiEnumDeviceInfo(set, i, &d); i++) {
         wchar_t text[256]{};
         if (SetupDiGetDeviceRegistryPropertyW(set, &d, SPDRP_FRIENDLYNAME, nullptr, (BYTE*)text, sizeof text - 2, nullptr)) found = Narrow(text);
+    }
+    SetupDiDestroyDeviceInfoList(set);
+    return found;
+}
+
+// USB debugging on, but Windows has no driver for the phone's ADB interface (class ff/42/01).
+// Returns "samsung" or "other" for the right download, or "".
+static string AdbWithoutDriver() {
+    HDEVINFO set = SetupDiGetClassDevsW(nullptr, L"USB", nullptr, DIGCF_ALLCLASSES | DIGCF_PRESENT);
+    if (set == INVALID_HANDLE_VALUE) return "";
+    string found;
+    SP_DEVINFO_DATA d{sizeof d};
+    for (DWORD i = 0; found.empty() && SetupDiEnumDeviceInfo(set, i, &d); i++) {
+        wchar_t ids[2048]{}, hw[1024]{};
+        if (!SetupDiGetDeviceRegistryPropertyW(set, &d, SPDRP_COMPATIBLEIDS, nullptr, (BYTE*)ids, sizeof ids - 4, nullptr)) continue;
+        bool adb = false;
+        for (wchar_t* p = ids; *p; p += wcslen(p) + 1) if (!_wcsicmp(p, L"USB\\Class_ff&SubClass_42&Prot_01")) adb = true;
+        ULONG status = 0, problem = 0;
+        if (!adb || CM_Get_DevNode_Status(&status, &problem, d.DevInst, 0) != CR_SUCCESS || !(status & DN_HAS_PROBLEM)) continue;
+        SetupDiGetDeviceRegistryPropertyW(set, &d, SPDRP_HARDWAREID, nullptr, (BYTE*)hw, sizeof hw - 4, nullptr);
+        found = wcsstr(_wcsupr(hw), L"VID_04E8") ? "samsung" : "other";
     }
     SetupDiDestroyDeviceInfoList(set);
     return found;
@@ -94,18 +118,28 @@ void Phone::Run() {
     double nextRepair = NowMs() + 3000;
     int failures = 0;
     while (running) {
-        // "serial<TAB>state" per line. USB phones first: they have the lowest delay.
-        string ready, other;
+        // "serial<TAB>state" per line. The chosen phone first, then USB phones: they have the lowest delay.
+        string ready, other, wanted = GetSettings().phoneSerial;
+        std::vector<PhoneEntry> list;
         for (string& line : Split(RunHidden(Adb("", "devices"), 6000), '\n')) {
             auto f = Split(Trim(line), '\t');
             if (f.size() != 2) continue;
-            if (f[1] == "device") { if (ready.empty() || ready.find(':') != string::npos) ready = f[0]; }
-            else other = f[1];
+            if (f[1] != "device") { other = f[1]; continue; }
+            string& n = names[f[0]];
+            if (n.empty()) {
+                auto p = Split(RunHidden(Adb(f[0], "shell \"getprop ro.config.marketing_name; getprop ro.product.marketname; getprop ro.product.model\""), 4000) + "\n\n\n", '\n');
+                for (auto& x : p) if (!Trim(x).empty()) { n = Trim(x); break; }
+                if (n.empty()) n = f[0];
+            }
+            list.push_back({f[0], n, WifiSerial(f[0])});
+            if (f[0] == wanted || ready.empty() || (WifiSerial(ready) && !WifiSerial(f[0]) && ready != wanted)) ready = f[0];
         }
+        { std::lock_guard l(textLock); phones = list; }
         if (!ready.empty()) {
             double began = NowMs();
             state = PhoneState::Connecting;
             { std::lock_guard l(textLock); currentSerial = ready; }
+            restart = false;                 // a restart asked for while no phone was there is done by this connection
             bool worked = Session(ready);
             { std::lock_guard l(textLock); currentSerial.clear(); }
             if (restart.exchange(false) || (worked && NowMs() - began > 3000)) failures = 0;
@@ -120,9 +154,11 @@ void Phone::Run() {
             nextWifi = NowMs() + 6000;
             RunHidden(Adb("", "connect " + wifi), 4000);
         }
-        { std::lock_guard l(textLock); if (!usb.empty()) name = usb; else if (other.empty()) name.clear(); }
+        string driver = other.empty() ? AdbWithoutDriver() : "";
+        { std::lock_guard l(textLock); if (!usb.empty()) name = usb; else if (other.empty()) name.clear(); driverBrand = driver; }
         state = other == "unauthorized" ? PhoneState::Unauthorized
               : !other.empty()          ? PhoneState::Offline
+              : !driver.empty()         ? PhoneState::NoDriver
               : !usb.empty()            ? PhoneState::NoDebugging
                                         : PhoneState::NoPhone;
         // After a dropout adb can lose track of a phone that is plugged in. A restart finds it
@@ -176,11 +212,13 @@ bool Phone::Session(const string& serial) {
     RunHidden(Adb(serial, "reverse " + tunnel + Format(" tcp:%d", port)), 6000, &code);
     if (code) { closesocket(listener); return fail("Could not open the USB tunnel."); }
 
-    int bitrate = serial.find(':') != string::npos ? std::min(s.bitrate, 16) : s.bitrate;    // Wi-Fi carries less
+    int bitrate = WifiSerial(serial) ? std::min(s.bitrate, 16) : s.bitrate;    // Wi-Fi carries less
     string args = Format("scid=%08x log_level=info video_bit_rate=%d max_fps=%d audio=%s audio_codec=raw control=%s "
                          "stay_awake=true clipboard_autosync=false video_codec_options=i-frame-interval=3",
                          scid, bitrate * 1000000, s.phoneFps, s.audio ? "true" : "false", s.control ? "true" : "false");
     if (s.phoneRes > 0) args += Format(" max_size=%d", s.phoneRes);
+    bool hevc = s.codec == 1 && Decoder::HevcAvailable();
+    if (hevc) args += " video_codec=h265";
     PipeProcess server;
     server.Start(Adb(serial, string("shell CLASSPATH=") + SERVER_PATH + " app_process / com.genymobile.scrcpy.Server " + SERVER_VERSION + " " + args));
     alive = true;
@@ -224,11 +262,14 @@ bool Phone::Session(const string& serial) {
     videoSock = v;
     audioSock = a;
     controlSock = c;
+    // Stop or Restart may have come while the sockets were not stored yet: they could not close them then.
+    if (!running || restart) CloseSockets();
 
     bool worked = false;
     std::vector<std::thread> workers;
     uint8_t head[64];
-    if (v != INVALID_SOCKET && RecvAll(v, head, 64) && RecvAll(v, head, 4) && Be32(head) == 0x68323634) {
+    if (v != INVALID_SOCKET && RecvAll(v, head, 64) && RecvAll(v, head, 4) && (Be32(head) == 0x68323634 || Be32(head) == 0x68323635)) {
+        hevc = Be32(head) == 0x68323635;
         if (a != INVALID_SOCKET) workers.emplace_back([this, a] {
             uint8_t h[12];
             if (!RecvAll(a, h, 4) || Be32(h) != 0x00726177) { Log("no sound from the phone (code %08x)", Be32(h)); return; }
@@ -271,6 +312,7 @@ bool Phone::Session(const string& serial) {
             if (isConfig) { config = std::move(p.data); continue; }
             p.width = w;
             p.height = h;
+            p.hevc = hevc;
             p.arrived = NowMs();
             if (!worked) { worked = true; state = PhoneState::Live; }
             onVideo(std::move(p));
@@ -309,9 +351,31 @@ void Phone::ReadTouches(const string& serial) {
     if (dev.empty()) { Log("no readable touch panel"); return; }
     Log("touch panel %s, %d x %d", dev.c_str(), maxX, maxY);
 
+    // Buttons (power, volume) only matter as a sign that something may change on screen.
+    std::vector<string> keyDevs;
+    {
+        string d;
+        for (string& line : Split(list, '\n')) {
+            if (line.rfind("add device", 0) == 0) d = Trim(line.substr(line.find(':') + 1));
+            else if (line.find("KEY_POWER") != string::npos && !d.empty() && d != dev && (keyDevs.empty() || keyDevs.back() != d)) keyDevs.push_back(d);
+        }
+    }
+    std::vector<std::unique_ptr<PipeProcess>> keys;
+    std::vector<std::thread> keyReaders;
+    for (auto& k : keyDevs) {
+        keys.push_back(std::make_unique<PipeProcess>());
+        PipeProcess* kp = keys.back().get();
+        if (!kp->Start(Adb(serial, "exec-out cat " + k))) continue;
+        keyReaders.emplace_back([this, kp] { char b[256]; while (kp->Read(b, sizeof b) > 0) lastInput = NowMs(); });
+    }
+
     PipeProcess p;
     p.Start(Adb(serial, "exec-out cat " + dev));
-    std::thread guard([&] { while (alive && running) Sleep(50); TerminateProcess(p.process, 0); });
+    std::thread guard([&] {
+        while (alive && running) Sleep(50);
+        TerminateProcess(p.process, 0);
+        for (auto& k : keys) if (k->process) TerminateProcess(k->process, 0);
+    });
 
     const int unit = is64 ? 24 : 16;
     struct Slot { int id = -1, x = 0, y = 0; };
@@ -324,6 +388,7 @@ void Phone::ReadTouches(const string& serial) {
     uint8_t chunk[4096];
     for (int n; (n = p.Read(chunk, sizeof chunk)) > 0;) {
         buf.insert(buf.end(), chunk, chunk + n);
+        lastInput = NowMs();
         size_t at = 0;
         for (; at + unit <= buf.size(); at += unit) {
             uint16_t type = *(uint16_t*)&buf[at + unit - 8], codeId = *(uint16_t*)&buf[at + unit - 6];
@@ -352,16 +417,72 @@ void Phone::ReadTouches(const string& serial) {
     }
     onTouch({});
     guard.join();
+    for (auto& t : keyReaders) t.join();
+}
+
+// One shell on the phone that stays open: a check costs no new adb process.
+namespace {
+struct PhoneShell {
+    PipeProcess p;
+    string buf;
+    int n = 0;
+    bool Start(const wstring& cmd) { return p.Start(cmd, true); }
+    string Run(const string& cmd) {
+        string mark = Format("__hc%d__", ++n);
+        if (!p.Write(cmd + "; echo " + mark + "\n")) return "";
+        char tmp[4096];
+        for (size_t at; (at = buf.find(mark)) == string::npos;) {
+            int got = p.Read(tmp, sizeof tmp);
+            if (got <= 0) return "";
+            buf.append(tmp, got);
+        }
+        size_t at = buf.find(mark);
+        string out = buf.substr(0, at);
+        buf.erase(0, buf.find('\n', at) == string::npos ? buf.size() : buf.find('\n', at) + 1);
+        return out;
+    }
+};
 }
 
 void Phone::PollStatus(const string& serial) {
+    // App names as the phone shows them, asked once per connection (about a second).
+    std::thread names([this, serial] {
+        // Its own copy of the server: the running mirror removes its file from the phone when it starts.
+        const string jar = "/data/local/tmp/hypercast-apps.jar";
+        RunHidden(Adb(serial, "push \"" + Narrow(ExeDir()) + "\\engine\\scrcpy-server\" " + jar), 15000);
+        string out = RunHidden(Adb(serial, "shell \"CLASSPATH=" + jar + " app_process / com.genymobile.scrcpy.Server " + SERVER_VERSION +
+                                           " list_apps=true cleanup=false log_level=info; rm -f " + jar + "\""), 8000);
+        std::map<string, string> m;
+        for (string& line : Split(out, '\n')) {
+            string x = Trim(line);
+            if (x.rfind("- ", 0) != 0 && x.rfind("* ", 0) != 0) continue;      // * marks system apps
+            size_t sp = x.find_last_of(" \t");
+            if (sp == string::npos || sp < 3) continue;
+            m[x.substr(sp + 1)] = Trim(x.substr(2, sp - 2));
+        }
+        Log("%d app names", (int)m.size());
+        std::lock_guard l(textLock);
+        labels = std::move(m);
+    });
+    struct Join { std::thread& t; ~Join() { if (t.joinable()) t.join(); } } joinNames{names};
+    PhoneShell sh;
+    if (!sh.Start(Adb(serial, "shell"))) return;
     double nextBattery = 0;
     string zenBefore;      // Do Not Disturb as we found it, so it can be put back
-    auto sh = [&](const string& c) { return RunHidden(Adb(serial, "shell \"" + c + "\""), 3000); };
+    bool bannersOff = false;
+    // A banner setting left behind by a session that ended badly is put back first.
+    {
+        Settings s = GetSettings();
+        if (!s.bannersBefore.empty() && !s.noBanners) {
+            sh.Run("settings put global heads_up_notifications_enabled " + s.bannersBefore);
+            SetSetting("bannersBefore", "");
+        }
+    }
     while (alive && running) {
         Settings s = GetSettings();
-        string t = sh(string("dumpsys window displays 2>/dev/null | grep -E 'mCurrentFocus|mRotation=[0-9]'") +
-                      (s.shieldAuto ? "; dumpsys input_method | grep -m1 -o 'mInputShown=[a-z]*'; dumpsys window policy | grep -m1 -i 'mIsShowing='" : ""));
+        double t0 = NowMs();
+        string t = sh.Run(string("dumpsys window displays 2>/dev/null | grep -E 'mCurrentFocus|mRotation=[0-9]'") +
+                          (s.shieldAuto ? "; dumpsys input_method | grep -m1 -o 'mInputShown=[a-z]*'; dumpsys window policy | grep -m1 -i 'mIsShowing='" : ""));
         if (!alive) break;
         size_t r = t.find("mRotation=");
         if (r != string::npos && isdigit((unsigned char)t[r + 10])) g.rotation = t[r + 10] - '0';
@@ -372,33 +493,64 @@ void Phone::PollStatus(const string& serial) {
         g.locked = t.find("mIsShowing=true") != string::npos;
         size_t u = focus.find(" u0 "), slash = focus.find('/');
         if (u != string::npos && slash != string::npos) { std::lock_guard l(textLock); focusedApp = focus.substr(u + 4, slash - u - 4); }
+        double checkMs = NowMs() - t0;
 
         if (NowMs() > nextBattery) {
             nextBattery = NowMs() + 10000;
-            string b = sh("dumpsys battery");
+            string b = sh.Run("dumpsys battery | grep -E 'level:|temperature:'");
             size_t l = b.find("level: "), c = b.find("temperature: ");
             if (l != string::npos) g.battery = atoi(b.c_str() + l + 7);
             if (c != string::npos) g.batteryTemp = atoi(b.c_str() + c + 13);
         }
-        if (s.dnd && zenBefore.empty()) {
-            zenBefore = Trim(sh("settings get global zen_mode"));
+        if (s.dnd && zenBefore.empty()) {   // (Do Not Disturb)
+            zenBefore = Trim(sh.Run("settings get global zen_mode"));
             if (zenBefore.size() != 1) zenBefore = "0";
-            if (zenBefore == "0") sh("cmd notification set_dnd priority");
+            if (zenBefore == "0") sh.Run("cmd notification set_dnd priority");
         } else if (!s.dnd && !zenBefore.empty()) {
-            if (zenBefore == "0") sh("cmd notification set_dnd off");
+            if (zenBefore == "0") sh.Run("cmd notification set_dnd off");
             zenBefore.clear();
         }
-        for (int i = 0; alive && running && i < (s.shieldAuto ? 3 : 10); i++) Sleep(100);
+        // Pop-up banners can't be seen coming; switching them off is the only safe way.
+        if (s.noBanners && !bannersOff) {
+            string before = Trim(sh.Run("settings get global heads_up_notifications_enabled"));
+            if (before == "1") {
+                if (GetSettings().bannersBefore.empty()) { SetSetting("bannersBefore", before); GetSettings().Save(); }
+                sh.Run("settings put global heads_up_notifications_enabled 0");
+            }
+            bannersOff = true;
+        } else if (!s.noBanners && bannersOff) {
+            string before = GetSettings().bannersBefore;
+            if (!before.empty()) sh.Run("settings put global heads_up_notifications_enabled " + before);
+            SetSetting("bannersBefore", "");
+            bannersOff = false;
+        }
+        // Right after a touch or a button the screen is most likely to change: look often then, rarely otherwise.
+        bool soon = s.shieldAuto && NowMs() - lastInput < 2000;
+        double wait = (soon ? 200 : s.shieldAuto ? 900 : 1500) - checkMs;
+        for (double end = NowMs() + std::max(wait, 20.0); alive && running && NowMs() < end;) {
+            Sleep(20);
+            if (s.shieldAuto && !soon && NowMs() - lastInput < 50) break;     // a touch: check at once
+        }
     }
-    if (zenBefore == "0") sh("cmd notification set_dnd off");
+    if (zenBefore == "0") RunHidden(Adb(serial, "shell cmd notification set_dnd off"), 3000);
+    string before = GetSettings().bannersBefore;
+    if (bannersOff && !before.empty()) {
+        RunHidden(Adb(serial, "shell settings put global heads_up_notifications_enabled " + before), 3000);
+        SetSetting("bannersBefore", "");
+    }
 }
 
 // Matches the phone's clock to ours. The phone stamps a log marker with the same clock its video
 // timestamps use; the smallest difference between sending and stamping is the offset (plus ~5 ms).
 void Phone::ClockSync(const string& serial) {
-    RunHidden(Adb(serial, "shell setprop log.tag.HCSYNC I"), 3000);      // some phones silence logs by default
+    // Some phones silence logs by default. The phone's own value comes back afterwards
+    // ("I" can only be left over from a run that ended badly, so it becomes empty again).
+    string before = Trim(RunHidden(Adb(serial, "shell getprop log.tag.HCSYNC"), 3000));
+    if (before == "I" || before.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ") != string::npos) before.clear();
+    auto restore = [&] { RunHidden(Adb(serial, "shell \"setprop log.tag.HCSYNC '" + before + "'\""), 3000); };
+    RunHidden(Adb(serial, "shell setprop log.tag.HCSYNC I"), 3000);
     PipeProcess sh, cat;
-    if (!sh.Start(Adb(serial, "shell"), true) || !cat.Start(Adb(serial, "logcat -v monotonic -T 1 -s HCSYNC"))) return;
+    if (!sh.Start(Adb(serial, "shell"), true) || !cat.Start(Adb(serial, "logcat -v monotonic -T 1 -s HCSYNC"))) { restore(); return; }
     std::mutex m;
     std::map<int, double> sent;
     std::deque<double> samples;
@@ -427,23 +579,51 @@ void Phone::ClockSync(const string& serial) {
     for (int n = 1; alive && running; n++) {
         { std::lock_guard l(m); sent[n] = NowMs(); }
         if (!sh.Write(Format("log -t HCSYNC %d\n", n))) break;
-        for (int i = 0; alive && running && i < (n < 20 ? 5 : 30); i++) Sleep(100);
+        for (int i = 0; alive && running && i < (n < 15 ? 1 : n < 40 ? 5 : 30); i++) Sleep(100);   // quick start, then rarely
     }
     sh.Stop();
     cat.Stop();
     reader.join();
     g.clockOffset = NAN;
-    RunHidden(Adb(serial, "shell setprop log.tag.HCSYNC \"\""), 3000);
+    restore();
 }
 
 // --- wireless ----------------------------------------------------------------------------------
-bool Phone::Wireless() { std::lock_guard l(textLock); return currentSerial.find(':') != string::npos; }
+bool Phone::Wireless() { std::lock_guard l(textLock); return WifiSerial(currentSerial); }
+std::vector<PhoneEntry> Phone::Phones() { std::lock_guard l(textLock); return phones; }
+string Phone::Serial() { std::lock_guard l(textLock); return currentSerial; }
+string Phone::DriverBrand() { std::lock_guard l(textLock); return driverBrand; }
+string Phone::AppLabel(const string& package) {
+    std::lock_guard l(textLock);
+    auto i = labels.find(package);
+    return i == labels.end() ? "" : i->second;
+}
+
+string Phone::Pair(const string& address, const string& code) {
+    // The phone shows both under Wireless debugging > Pair device with pairing code.
+    for (char c : address + code) if (!isalnum((unsigned char)c) && c != '.' && c != ':' && c != '[' && c != ']') return "pair-bad";
+    string out = RunHidden(Adb("", "pair " + address + " " + code), 15000);
+    if (out.find("Successfully paired") == string::npos) { Log("pairing: %s", Trim(out).c_str()); return "pair-failed"; }
+    // After pairing adb finds the phone on the network by itself; help it along with the address it gave.
+    string host = address.substr(0, address.rfind(':'));
+    for (int i = 0; i < 10; i++) {
+        string svc = RunHidden(Adb("", "mdns services"), 4000);
+        for (string& line : Split(svc, '\n'))
+            if (line.find("_adb-tls-connect") != string::npos && line.find(host) != string::npos) {
+                auto f = Split(Trim(line), '\t');
+                string target = Trim(f.back());
+                if (RunHidden(Adb("", "connect " + target), 5000).find("connected") != string::npos) { SetSetting("wifiAddr", target); return ""; }
+            }
+        Sleep(700);
+    }
+    return "";
+}
 
 string Phone::GoWireless() {
     string serial;
     { std::lock_guard l(textLock); serial = currentSerial; }
     if (serial.empty()) return "wifi-nophone";
-    if (serial.find(':') != string::npos) return "";
+    if (WifiSerial(serial)) return "";
     string out = RunHidden(Adb(serial, "shell ip -f inet addr show wlan0"), 4000);
     size_t at = out.find("inet ");
     if (at == string::npos) return "wifi-off";

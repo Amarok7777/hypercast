@@ -53,6 +53,9 @@ wstring DataDir();                    // %LOCALAPPDATA%\Hypercast
 wstring ClipsDir();                   // Videos\Hypercast
 std::vector<string> Split(const string& s, char sep);
 string Trim(const string& s);
+// Secrets in the settings file are encrypted for the current Windows user (DPAPI).
+string ProtectSecret(const string& plain);
+string UnprotectSecret(const string& stored);
 
 // --- processes ---------------------------------------------------------------
 // Runs a program hidden and returns everything it printed.
@@ -75,6 +78,7 @@ struct PipeProcess {
     X(int, phoneRes, 0)        /* longest side in pixels, 0 = native */                      \
     X(int, bitrate, 40)        /* Mbit/s */                                                  \
     X(int, phoneFps, 60)                                                                    \
+    X(int, codec, 0)           /* 0 H.264, 1 H.265 */                                         \
     X(bool, audio, true)                                                                    \
     X(int, audioBuffer, 40)    /* ms */                                                      \
     X(float, volume, 1.0f)                                                                  \
@@ -101,6 +105,9 @@ struct PipeProcess {
     /* privacy */                                                                           \
     X(bool, shieldAuto, false) /* hide when keyboard, lock screen or notification shade is open */ \
     X(bool, dnd, false)                                                                     \
+    X(bool, noBanners, true)   /* pop-up notification banners off while connected */          \
+    X(int, safeDelay, 0)       /* ms the picture waits, so the shield is always in time */     \
+    X(string, bannersBefore, "") /* the phone's banner setting before Hypercast changed it */  \
     /* replay */                                                                            \
     X(int, clipSeconds, 30)                                                                 \
     X(int, replaySeconds, 6)                                                                \
@@ -119,11 +126,24 @@ struct PipeProcess {
     X(bool, autoPerf, true)    /* lighter settings when the graphics card can't keep up */   \
     X(bool, gamepad, true)     /* pass Xbox-style controllers to the phone */                \
     X(bool, vcam, false)       /* feed OBS's virtual camera */                               \
+    X(int, vcamSize, 0)        /* 0 1920x1080, 1 1280x720, 2 1080x1920 */                     \
+    X(string, phoneSerial, "") /* the phone to use when several are connected */             \
+    X(int, chatWho, 0)         /* 0 everyone, 1 subscribers and up, 2 moderators and VIPs */   \
+    X(int, chatCooldown, 3)    /* seconds between two commands of one viewer */              \
     X(string, obsReplayScene, "")                                                           \
     X(string, obsPassword, "")                                                              \
     X(string, dockToken, "")                                                                \
     X(string, wifiAddr, "")    /* last wireless address, reconnected on start */             \
-    X(bool, updateCheck, true)
+    X(bool, updateCheck, true)                                                              \
+    X(bool, winNotify, true)   /* Windows notifications while the panel is in the background */ \
+    X(bool, welcomed, false)   /* the welcome page was seen */                                \
+    X(string, panelPos, "")    /* left,top,right,bottom,maximised */                          \
+    X(string, outputPos, "")                                                                \
+    X(int, keyHide, 1656)      /* modifiers << 8 | virtual key; 0 = off. Ctrl+Shift+F9 */      \
+    X(int, keyClip, 1657)                                                                   \
+    X(int, keyReplay, 1658)                                                                 \
+    X(int, keyShot, 1655)                                                                   \
+    X(int, keyRecord, 1654)
 
 struct Settings {
 #define X(type, name, def) type name = def;
@@ -148,6 +168,7 @@ struct Packet {
     bool key = false;
     double arrived = 0;     // NowMs
     int width = 0, height = 0;
+    bool hevc = false;
 };
 
 struct Shared {
@@ -166,6 +187,9 @@ struct Shared {
     std::atomic<double> clockOffset{NAN};
     // test mode: pretends the graphics card is this many times slower
     std::atomic<float> slowGpu{1};
+    std::atomic<bool> softDecode{false};   // test mode: decode on the processor
+    std::atomic<double> loudAt{0};          // last sudden loud moment in the phone's sound
+    std::atomic<float> updateProgress{-1};  // 0..1 while an update downloads
     // frame generation parameters; test mode can change them with --tune name=value
     // tuned on recorded Pokémon footage: smoother motion fields and a firmer choice between candidates (+1.5 dB on moving frames)
     struct { float lambda = 0.007f, zeroBonus = 0.0015f, k = 20, cutAt = 0.075f, damp = 1, still = 0.004f; } tune;

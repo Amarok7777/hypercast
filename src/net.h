@@ -37,7 +37,7 @@ private:
 };
 
 // --- updates from GitHub releases --------------------------------------------------------------
-struct UpdateInfo { string version, setupUrl, sigUrl; };
+struct UpdateInfo { string version, setupUrl, sigUrl, notes; };
 bool CheckUpdate(UpdateInfo& out);                 // true when a newer version is out
 string InstallUpdate(const UpdateInfo& u);         // downloads, checks the signature, starts the installer
 bool VerifyFile(const wstring& file, const std::vector<uint8_t>& signature);

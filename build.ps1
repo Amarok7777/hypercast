@@ -49,7 +49,21 @@ $shaders = @(
 )
 Get-ChildItem "$root\shaders\gen" -Filter 'a4k_*.hlsl' | ForEach-Object { $shaders += , @($_.BaseName, "gen\$($_.Name)", 'cs_5_0', '') }
 
-$rc = @('#include <windows.h>', '1 RT_MANIFEST "app.manifest"', 'APPICON ICON "app.ico"', 'PANEL RCDATA "../ui/index.html"')
+# Version details shown in the file's properties.
+$vn = (($version.Split('.') + @('0', '0', '0'))[0..3]) -join ','
+function VersionInfo($desc, $file) {
+    @('1 VERSIONINFO', "FILEVERSION $vn", "PRODUCTVERSION $vn", 'FILEOS 0x40004', 'FILETYPE 0x1', 'BEGIN', ' BLOCK "StringFileInfo"', ' BEGIN', '  BLOCK "040904b0"', '  BEGIN',
+      "   VALUE `"CompanyName`", `"Hypercast`"", "   VALUE `"FileDescription`", `"$desc`"", "   VALUE `"FileVersion`", `"$version`"", "   VALUE `"InternalName`", `"$file`"",
+      "   VALUE `"OriginalFilename`", `"$file`"", "   VALUE `"ProductName`", `"Hypercast`"", "   VALUE `"ProductVersion`", `"$version`"", "   VALUE `"LegalCopyright`", `"Open source, see the licenses folder`"",
+      '  END', ' END', ' BLOCK "VarFileInfo"', ' BEGIN', '  VALUE "Translation", 0x409, 1200', ' END', 'END')
+}
+
+# The panel with its languages built in: English first, every other language falls back to it.
+$panel = [IO.File]::ReadAllText("$root\ui\index.html")
+$langs = @('en') + (Get-ChildItem "$root\ui\lang\*.js" | Where-Object BaseName -ne 'en' | Sort-Object BaseName | ForEach-Object BaseName)
+$panel = $panel.Replace('/*LANGS*/', (($langs | ForEach-Object { [IO.File]::ReadAllText("$root\ui\lang\$_.js") }) -join "`n"))
+[IO.File]::WriteAllText("$out\panel.html", $panel, (New-Object Text.UTF8Encoding $false))
+$rc = @('#include <windows.h>', '1 RT_MANIFEST "app.manifest"', 'APPICON ICON "app.ico"', 'PANEL RCDATA "panel.html"') + (VersionInfo 'Hypercast' 'Hypercast.exe')
 $failed = 0
 foreach ($s in $shaders) {
     $name, $file, $profile, $define = $s
@@ -78,7 +92,7 @@ if ($LASTEXITCODE) { Pop-Location; throw 'resources failed' }
 $defines = @("/DAPP_VERSION=\`"$version\`"", "/DUPDATE_REPO=\`"$repo\`"")
 $flags = @('/nologo', '/std:c++20', '/EHsc', '/utf-8', '/W3', '/MP', '/D_CRT_SECURE_NO_WARNINGS', "/I$root\third_party\webview2") + $defines
 $flags += if ($Debug) { @('/Od', '/Zi', '/MTd') } else { @('/O2', '/Oi', '/GL', '/MT', '/DNDEBUG') }
-$libs = 'd3d11.lib dxgi.lib d2d1.lib dwrite.lib mfplat.lib mfuuid.lib mf.lib mfreadwrite.lib wmcodecdspuuid.lib strmiids.lib ole32.lib oleaut32.lib shell32.lib shlwapi.lib ws2_32.lib setupapi.lib avrt.lib windowscodecs.lib user32.lib gdi32.lib advapi32.lib dwmapi.lib version.lib xinput.lib winhttp.lib crypt32.lib bcrypt.lib comctl32.lib' -split ' '
+$libs = 'd3d11.lib dxgi.lib d2d1.lib dwrite.lib mfplat.lib mfuuid.lib mf.lib mfreadwrite.lib wmcodecdspuuid.lib strmiids.lib ole32.lib oleaut32.lib shell32.lib shlwapi.lib ws2_32.lib setupapi.lib avrt.lib windowscodecs.lib user32.lib gdi32.lib advapi32.lib dwmapi.lib version.lib xinput.lib winhttp.lib crypt32.lib bcrypt.lib comctl32.lib hid.lib dbghelp.lib cfgmgr32.lib' -split ' '
 $sources = Get-ChildItem "$root\src\*.cpp" | ForEach-Object FullName
 if ($Compile) { cl @flags /c @sources; $code = $LASTEXITCODE; Pop-Location; if ($code) { throw 'compile failed' }; return }
 cl @flags @sources resources.res "/Fe$dist\Hypercast.exe" /link /SUBSYSTEM:WINDOWS @libs "$root\third_party\webview2\WebView2LoaderStatic.lib" $(if ($Debug) { '/DEBUG' } else { '/LTCG' })
@@ -92,6 +106,7 @@ Start-Sleep -Milliseconds 300
 Copy-Item "$root\third_party\scrcpy\adb.exe", "$root\third_party\scrcpy\AdbWinApi.dll", "$root\third_party\scrcpy\AdbWinUsbApi.dll", "$root\third_party\scrcpy\scrcpy-server" "$dist\engine" -Force
 New-Item -ItemType Directory -Force "$dist\licenses" | Out-Null
 Copy-Item "$root\third_party\scrcpy\LICENSE.txt" "$dist\licenses\scrcpy (Apache-2.0).txt" -Force
+Copy-Item "$root\docs\README.txt" "$dist\README.txt" -Force          # the guide for people who get the app
 Copy-Item "$root\third_party\anime4k\LICENSE" "$dist\licenses\Anime4K (MIT).txt" -Force
 Copy-Item "$root\third_party\webview2\LICENSE.txt" "$dist\licenses\WebView2 SDK.txt" -Force
 Get-Content "$root\third_party\fsr1\ffx_fsr1.h" -TotalCount 20 | Set-Content "$dist\licenses\AMD FSR 1 (MIT).txt"
@@ -101,7 +116,7 @@ Get-Content "$root\third_party\fsr1\ffx_fsr1.h" -TotalCount 20 | Set-Content "$d
 $zip = "$release\Hypercast-$version-win64.zip"
 Get-Process adb -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dist*" } | Stop-Process -Force
 Compress-Archive -Path $dist -DestinationPath $zip -CompressionLevel Optimal -Force
-Set-Content "$out\setup.rc" (@('#include <windows.h>', '1 RT_MANIFEST "app.manifest"', 'APPICON ICON "app.ico"', "PAYLOAD RCDATA `"$($zip.Replace('\', '/'))`"") -join "`r`n") -Encoding ascii
+Set-Content "$out\setup.rc" ((@('#include <windows.h>', '1 RT_MANIFEST "app.manifest"', 'APPICON ICON "app.ico"', "PAYLOAD RCDATA `"$($zip.Replace('\', '/'))`"") + (VersionInfo 'Hypercast Setup' 'Hypercast-Setup.exe')) -join "`r`n") -Encoding ascii
 Push-Location $out
 rc /nologo /fo setup.res setup.rc
 if ($LASTEXITCODE) { Pop-Location; throw 'installer resources failed' }

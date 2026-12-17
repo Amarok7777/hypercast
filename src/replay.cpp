@@ -12,7 +12,7 @@ void ReplayBuffer::AddVideo(const std::shared_ptr<Packet>& p) {
     if (!video.empty() && (video.back()->width != p->width || video.back()->height != p->height)) { video.clear(); bytes = 0; }
     video.push_back(p);
     bytes += p->data.size();
-    while (video.size() > 1 && (p->pts - video.front()->pts > keep || bytes > (600u << 20))) { bytes -= video.front()->data.size(); video.pop_front(); }
+    while (video.size() > 1 && (p->pts - video.front()->pts > keep || bytes > (400u << 20))) { bytes -= video.front()->data.size(); video.pop_front(); }
     while (!audio.empty() && p->pts - audio.front().pts > keep) audio.pop_front();
 }
 
@@ -78,12 +78,14 @@ wstring ReplayBuffer::SaveMp4(const ReplayCut& cut) {
     if (FAILED(hr)) { Log("clip: cannot create file %08x", hr); return L""; }
 
     // The SPS and PPS at the start of the first key frame describe the stream.
+    // H.264: the first slice is NAL type 5; H.265: types below 32 are picture data.
     size_t headEnd = 0;
     for (size_t i = 0; i + 4 < first.data.size(); i++)
-        if (!first.data[i] && !first.data[i + 1] && first.data[i + 2] == 1 && (first.data[i + 3] & 31) == 5) { headEnd = i && !first.data[i - 1] ? i - 1 : i; break; }
+        if (!first.data[i] && !first.data[i + 1] && first.data[i + 2] == 1 &&
+            (first.hevc ? ((first.data[i + 3] >> 1) & 63) < 32 : (first.data[i + 3] & 31) == 5)) { headEnd = i && !first.data[i - 1] ? i - 1 : i; break; }
     MFCreateMediaType(&v);
     v->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-    v->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
+    v->SetGUID(MF_MT_SUBTYPE, first.hevc ? MFVideoFormat_HEVC : MFVideoFormat_H264);
     v->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
     v->SetUINT32(MF_MT_AVG_BITRATE, 40000000);
     MFSetAttributeSize(v.Get(), MF_MT_FRAME_SIZE, first.width, first.height);

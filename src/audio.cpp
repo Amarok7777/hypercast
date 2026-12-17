@@ -9,11 +9,22 @@ void AudioOut::Stop() { running = false; if (thread.joinable()) thread.join(); }
 void AudioOut::Push(const int16_t* pcm, int frames) {
     // Measure loudness here, so the effects also react when the volume is turned down.
     static float low = 0, env = 0, bassEnv = 0;
+    static double blockSum = 0, longTerm = 0;
+    static int blockN = 0;
     for (int i = 0; i < frames; i++) {
         float m = (pcm[i * 2] + pcm[i * 2 + 1]) / 65536.f;
         low += (m - low) * 0.02f;                                    // about 150 Hz
         env = std::max(std::fabs(m), env * 0.9997f);
         bassEnv = std::max(std::fabs(low) * 2.2f, bassEnv * 0.9996f);
+        // Loud moments: a 50 ms block about four times louder than the last few seconds.
+        blockSum += m * m;
+        if (++blockN == 2400) {
+            double rms = std::sqrt(blockSum / blockN);
+            if (longTerm > 0 && rms > 0.06 && rms > longTerm * 4) g.loudAt = NowMs();
+            longTerm = longTerm ? longTerm + (rms - longTerm) * 0.006 : rms;    // about 8 s
+            blockSum = 0;
+            blockN = 0;
+        }
     }
     g.level = std::min(env, 1.f);
     g.bass = std::min(bassEnv, 1.f);
@@ -22,11 +33,54 @@ void AudioOut::Push(const int16_t* pcm, int frames) {
     while (fifo.size() > 48000 * 2) fifo.pop_front();
 }
 
+// Slower without sounding deeper (WSOLA): overlapping pieces of the original, each placed where it
+// continues the previous piece most smoothly.
+static std::vector<int16_t> Stretch(const std::vector<int16_t>& in, float speed) {
+    const int N = 1024, H = N / 2, S = 192;
+    int inLen = int(in.size() / 2), outLen = int(inLen / speed);
+    if (inLen < N * 2 || speed >= 0.99f) return in;
+    std::vector<float> out(size_t(outLen + N) * 2), weight(outLen + N), win(N);
+    for (int i = 0; i < N; i++) win[i] = 0.5f - 0.5f * std::cos(6.2831853f * i / N);
+    auto mono = [&](int i) { return float(in[size_t(i) * 2]) + in[size_t(i) * 2 + 1]; };
+    int prev = 0;
+    for (int k = 0;; k++) {
+        int at = k * H, nominal = int(k * H * speed);
+        if (at >= outLen || nominal + N + S >= inLen) break;
+        int best = nominal;
+        if (k) {
+            double top = -1e300;
+            for (int d = -S; d <= S; d += 4) {
+                int c = nominal + d;
+                if (c < 0) continue;
+                double score = 0;
+                for (int i = 0; i < H; i += 4) score += double(mono(c + i)) * mono(prev + H + i);
+                if (score > top) { top = score; best = c; }
+            }
+        }
+        for (int i = 0; i < N; i++) {
+            out[size_t(at + i) * 2] += in[size_t(best + i) * 2] * win[i];
+            out[size_t(at + i) * 2 + 1] += in[size_t(best + i) * 2 + 1] * win[i];
+            weight[at + i] += win[i];
+        }
+        prev = best;
+    }
+    std::vector<int16_t> r(size_t(outLen) * 2);
+    for (int i = 0; i < outLen; i++)
+        for (int c = 0; c < 2; c++) r[size_t(i) * 2 + c] = (int16_t)std::clamp(out[size_t(i) * 2 + c] / std::max(weight[i], 0.1f), -32768.f, 32767.f);
+    return r;
+}
+
 void AudioOut::PlayReplay(std::vector<int16_t> pcm, float speed) {
-    std::lock_guard l(lock);
-    replay = std::move(pcm);
-    replayPos = 0;
-    replaySpeed = speed;
+    // Stretching takes a moment; the replay picture starts meanwhile.
+    std::thread([this, pcm = std::move(pcm), speed]() mutable {
+        double t0 = NowMs();
+        auto slow = Stretch(pcm, speed);
+        std::lock_guard l(lock);
+        size_t skip = size_t((NowMs() - t0) * 48) * 2;            // keep the sound in step with the picture
+        replay = std::move(slow);
+        replayPos = double(std::min(skip, replay.size()) / 2);
+        replaySpeed = 1;
+    }).detach();
 }
 void AudioOut::StopReplay() { std::lock_guard l(lock); replay.clear(); }
 

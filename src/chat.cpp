@@ -62,7 +62,8 @@ void ChatPlays::Run(string channel, string server) {
         if (!ok) { closesocket(s); std::lock_guard l(lock); status = "Chat server not reachable"; continue; }
         sock = s;
         // Read-only guest login: no password, nothing is ever sent to the chat.
-        string hello = "NICK justinfan" + std::to_string(10000 + GetTickCount() % 80000) + "\r\nJOIN #" + channel + "\r\n";
+        // Tags tell who is a moderator, VIP or subscriber.
+        string hello = "CAP REQ :twitch.tv/tags\r\nNICK justinfan" + std::to_string(10000 + GetTickCount() % 80000) + "\r\nJOIN #" + channel + "\r\n";
         send(s, hello.data(), (int)hello.size(), 0);
         string buf;
         char tmp[4096];
@@ -74,10 +75,17 @@ void ChatPlays::Run(string channel, string server) {
                 string line = buf.substr(0, e);
                 if (line.rfind("PING", 0) == 0) { string pong = "PONG" + line.substr(4) + "\r\n"; send(s, pong.data(), (int)pong.size(), 0); }
                 else if (line.find(" 366 ") != string::npos) { std::lock_guard l(lock); status = "Chat plays! Type a cell like b3"; }
+                // "@badges=moderator/1,...;... :user!user@user.tmi.twitch.tv PRIVMSG #channel :text"
+                string tags;
+                if (line[0] == '@') { size_t sp = line.find(' '); tags = line.substr(1, sp - 1); line = line.substr(sp + 1); }
                 size_t p = line.find(" PRIVMSG #");
                 if (p != string::npos && line[0] == ':') {
                     size_t m = line.find(" :", p);
-                    if (m != string::npos) Handle(line.substr(1, line.find('!') - 1), line.substr(m + 2));
+                    size_t b = tags.find("badges="), e = tags.find(';', b);
+                    string badges = b == string::npos ? "" : tags.substr(b, e - b);
+                    int rank = badges.find("broadcaster") != string::npos || badges.find("moderator") != string::npos ? 3
+                             : badges.find("vip") != string::npos ? 2 : badges.find("subscriber") != string::npos || badges.find("founder") != string::npos ? 1 : 0;
+                    if (m != string::npos) Handle(line.substr(1, line.find('!') - 1), line.substr(m + 2), rank);
                 }
             }
             Act("");                 // runs the votes and the queue, also when chat is quiet
@@ -88,12 +96,24 @@ void ChatPlays::Run(string channel, string server) {
     }
 }
 
-void ChatPlays::Handle(const string& user, string text) {
+void ChatPlays::Handle(const string& user, string text, int rank) {
+    Settings s = GetSettings();
+    string t = Trim(text);
+    for (auto& ch : t) ch = (char)tolower((unsigned char)ch);
+    if (rank >= 3 && (t == "!pause" || t == "!resume" || t == "!weiter")) {   // moderators stop and start the game
+        std::lock_guard l(lock);
+        paused = t == "!pause";
+        status = paused ? "Paused by a moderator" : "Chat plays! Type a cell like b3";
+        votes.clear();
+        queue.clear();
+        return;
+    }
+    int need = s.chatWho == 2 ? 2 : s.chatWho == 1 ? 1 : 0;
     string c;
-    if (!Parse(text, c)) return;
+    if (rank < need || !Parse(text, c)) return;
     std::lock_guard l(lock);
     double now = NowMs();
-    if (now - lastByUser[user] < 2500) return;          // one command per viewer every 2.5 s
+    if (paused || now - lastByUser[user] < std::max(0, s.chatCooldown) * 1000.0) return;
     lastByUser[user] = now;
     if (GetSettings().chatMode == 1) votes[c]++;
     else if (queue.size() < 6) queue.push_back(c);
@@ -112,10 +132,11 @@ void ChatPlays::Act(const string&) {
         double now = NowMs();
         // Chat may only play the app that was open when chat play started.
         string nowApp = phone.FocusedApp();
-        bool paused = !app.empty() && !nowApp.empty() && nowApp != app;
+        bool otherApp = !app.empty() && !nowApp.empty() && nowApp != app;
         if (app.empty()) app = nowApp;
-        if (paused) status = "Paused: another app is open";
-        else if (status.rfind("Paused", 0) == 0) status = "Chat plays! Type a cell like b3";
+        bool paused = otherApp || this->paused;
+        if (otherApp) status = "Paused: another app is open";
+        else if (!this->paused && status.rfind("Paused", 0) == 0) status = "Chat plays! Type a cell like b3";
         if (s.chatMode == 1) {
             if (windowEnd <= now) {
                 if (!votes.empty() && !paused) {

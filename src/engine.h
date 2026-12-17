@@ -6,6 +6,7 @@
 #include "gpu.h"
 #include "phone.h"
 #include "replay.h"
+#include "recorder.h"
 #include <d2d1_1.h>
 #include <dwrite.h>
 
@@ -40,6 +41,9 @@ public:
     void PlayReplay();                                   // starts or stops an instant replay
     void SaveClip(std::function<void(wstring)> done);    // runs in the background
     void SaveShot(const wstring& path);
+    void ToggleRecording(std::function<void(wstring)> done);   // starts or ends a stage recording
+    double RecordingSeconds() const { return recorder.Seconds(); }
+    double BufferMB() { return buffer.Bytes() / 1048576.0; }
     void SetChat(const ChatView& v);
     EngineStats Stats();
     // Point on the canvas (0..1) to video pixels; false when it is beside the phone.
@@ -67,8 +71,8 @@ private:
     void Loop();
     void ApplyPerf(Settings& s);
     void WatchPerf(double now);
-    void Convert(Frame& f, ID3D11Texture2D* nv12, UINT slice, const YuvInfo& info, bool pyramid);
-    void NewFrame(ID3D11Texture2D* nv12, UINT slice, const YuvInfo& info, int64_t pts, double arrived, double speed);
+    void Convert(Frame& f, const Picture& pic, bool pyramid);
+    void NewFrame(const Picture& pic, double arrived, double speed);
     void Motion(Frame& a, Frame& b);
     ID3D11ShaderResourceView* Generate(Frame& a, Frame& b, float t);
     void Scale(ID3D11ShaderResourceView* src, int sw, int sh, int dw, int dh);
@@ -97,6 +101,8 @@ private:
     // input
     std::mutex inLock;
     std::vector<std::shared_ptr<Packet>> incoming;
+    std::deque<std::shared_ptr<Packet>> waiting;          // held back by the safety delay
+    double hideUntil = 0;
     bool gone = false;
     struct TouchEvent { double at; std::vector<TouchPoint> points; };
     std::deque<TouchEvent> touchQueue;
@@ -111,6 +117,7 @@ private:
     bool havePair = false, motionReady = false, pictureNew = false;
     Tex nv12, field[5], fieldClean, stat, between, scaled, easu, net[11], net2x, soft[3], heatTex;
     ComPtr<ID3D11ShaderResourceView> nv12Colour;
+    Tex memLuma, memColour;               // pictures the processor decoded, uploaded
     int usedUpscaler = -1;
     float usedSharpness = -1;
     std::vector<Due> due;
@@ -155,6 +162,11 @@ private:
     string overlayKey;
     bool overlayOn = false, wasHidden = false;
 
+    // stage recording
+    Recorder recorder;
+    std::atomic<bool> recordToggle{false};
+    std::function<void(wstring)> recordDone;
+
     // virtual camera
     HANDLE vcamMap = nullptr;
     uint8_t* vcamMem = nullptr;
@@ -164,6 +176,7 @@ private:
     ID3D11Texture2D* backFor = nullptr;
     uint64_t vcamCount = 0;
     double vcamRetry = 0;
+    int vcamW = 0, vcamH = 0;
 
     // automatic performance
     int perfLevel = 0;

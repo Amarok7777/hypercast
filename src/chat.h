@@ -14,7 +14,7 @@ public:
 
 private:
     void Run(string channel, string server);
-    void Handle(const string& user, string text);
+    void Handle(const string& user, string text, int rank);
     void Act(const string& command);
     bool Parse(string text, string& command);
 
@@ -29,5 +29,6 @@ private:
     std::map<string, double> lastByUser;
     std::deque<string> queue;
     double windowEnd = 0, lastAction = 0;
+    bool paused = false;                         // a moderator wrote !pause
     int columns = 4, rows = 8;
 };

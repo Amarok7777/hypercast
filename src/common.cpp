@@ -2,6 +2,7 @@
 #include <cstdarg>
 #include <fstream>
 #include <knownfolders.h>
+#include <wincrypt.h>
 #include <shlobj.h>
 #include <sstream>
 
@@ -34,7 +35,11 @@ string Format(const char* fmt, ...) {
 
 void Log(const char* fmt, ...) {
     static std::mutex m;
-    static FILE* f = _wfsopen((DataDir() + L"\\log.txt").c_str(), L"w", _SH_DENYWR);
+    static FILE* f = [] {
+        wstring now = DataDir() + L"\\log.txt", before = DataDir() + L"\\log-previous.txt";
+        if (GetFileAttributesW(now.c_str()) != INVALID_FILE_ATTRIBUTES) MoveFileExW(now.c_str(), before.c_str(), MOVEFILE_REPLACE_EXISTING);
+        return _wfsopen(now.c_str(), L"w", _SH_DENYWR);
+    }();
     static const double start = NowMs();
     va_list a;
     va_start(a, fmt);
@@ -100,6 +105,34 @@ std::vector<string> Split(const string& s, char sep) {
 string Trim(const string& s) {
     size_t a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n");
     return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+
+string ProtectSecret(const string& plain) {
+    if (plain.empty() || plain.rfind("dpapi:", 0) == 0) return plain;
+    DATA_BLOB in{(DWORD)plain.size(), (BYTE*)plain.data()}, out{};
+    if (!CryptProtectData(&in, L"Hypercast", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) return "";
+    DWORD n = 0;
+    CryptBinaryToStringA(out.pbData, out.cbData, CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF, nullptr, &n);
+    string b64(n, 0);
+    CryptBinaryToStringA(out.pbData, out.cbData, CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF, b64.data(), &n);
+    b64.resize(n);
+    LocalFree(out.pbData);
+    return "dpapi:" + b64;
+}
+
+string UnprotectSecret(const string& stored) {
+    if (stored.rfind("dpapi:", 0) != 0) return stored;              // written by an older version
+    string b64 = stored.substr(6);
+    DWORD n = 0;
+    if (!CryptStringToBinaryA(b64.c_str(), 0, CRYPT_STRING_BASE64, nullptr, &n, nullptr, nullptr)) return "";
+    std::vector<BYTE> raw(n);
+    CryptStringToBinaryA(b64.c_str(), 0, CRYPT_STRING_BASE64, raw.data(), &n, nullptr, nullptr);
+    DATA_BLOB in{n, raw.data()}, out{};
+    if (!CryptUnprotectData(&in, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) return "";
+    string plain((char*)out.pbData, out.cbData);
+    SecureZeroMemory(out.pbData, out.cbData);
+    LocalFree(out.pbData);
+    return plain;
 }
 
 // --- processes ---------------------------------------------------------------

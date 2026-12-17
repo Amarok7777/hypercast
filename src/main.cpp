@@ -1,11 +1,13 @@
 // Hypercast: the windows, the control panel, hotkeys and the wiring between the parts.
 #include "common.h"
+#include <array>
 #include "chat.h"
 #include "gamepad.h"
 #include "net.h"
 #include <WebView2.h>
 #include <bcrypt.h>
 #include <commctrl.h>
+#include <dbghelp.h>
 #include <dwmapi.h>
 #include <fstream>
 #include <knownfolders.h>
@@ -34,8 +36,13 @@ static double saveAt, lastAutoClip, loudSince;
 static wstring panelScript;                  // test mode: runs in the panel once it has loaded
 static UpdateInfo update;
 static std::atomic<bool> updateReady{false}, busy{false};
-static const UINT WM_CANVAS = WM_APP + 1, WM_REMOTE = WM_APP + 2;
-enum { HK_HIDE = 1, HK_CLIP, HK_REPLAY, HK_SHOT };
+static const UINT WM_CANVAS = WM_APP + 1, WM_REMOTE = WM_APP + 2, WM_TRAY = WM_APP + 3;
+static string hotkeyFails;
+static bool keysPaused;
+static NOTIFYICONDATAW tray{sizeof tray};
+static std::atomic<bool> checking{false};
+static string crashNote;                     // a crash report from the last run, offered once
+enum { HK_HIDE = 1, HK_CLIP, HK_REPLAY, HK_SHOT, HK_RECORD };
 
 // --- small helpers ------------------------------------------------------------------------------
 static void Toast(const string& text, const wstring& file = L"") {
@@ -56,6 +63,152 @@ static wstring Stamp(const wchar_t* ext) {
 // Runs slow work (network, adb) without freezing the windows.
 static void Background(std::function<void()> f) {
     std::thread([f] { CoInitializeEx(nullptr, COINIT_MULTITHREADED); f(); CoUninitialize(); }).detach();
+}
+
+// --- own hotkeys -----------------------------------------------------------------------------------
+static void RegisterKeys() {
+    Settings s = GetSettings();
+    const std::tuple<int, int, const char*> keys[] = {{HK_HIDE, s.keyHide, "keyHide"}, {HK_CLIP, s.keyClip, "keyClip"}, {HK_REPLAY, s.keyReplay, "keyReplay"},
+                                                     {HK_SHOT, s.keyShot, "keyShot"}, {HK_RECORD, s.keyRecord, "keyRecord"}};
+    hotkeysOk = true;
+    hotkeyFails.clear();
+    for (auto [id, v, name] : keys) {
+        UnregisterHotKey(panelWnd, id);
+        if (!v || keysPaused) continue;
+        if (!RegisterHotKey(panelWnd, id, ((v >> 8) & 15) | MOD_NOREPEAT, v & 0xff)) {
+            hotkeysOk = false;
+            hotkeyFails += (hotkeyFails.empty() ? "" : ",") + string(name);
+        }
+    }
+}
+
+// --- window places --------------------------------------------------------------------------------
+static string PlaceText(HWND h, bool full) {
+    WINDOWPLACEMENT p{sizeof p};
+    if (full) p = placement;
+    else GetWindowPlacement(h, &p);
+    RECT r = p.rcNormalPosition;
+    return Format("%ld,%ld,%ld,%ld,%d", r.left, r.top, r.right, r.bottom, p.showCmd == SW_SHOWMAXIMIZED ? 1 : 0);
+}
+// Puts a window back where it was, if that place is still on a screen. Returns how to show it.
+static int RestorePlace(HWND h, const string& text, int normal) {
+    long a[4]{};
+    int max = 0;
+    if (sscanf(text.c_str(), "%ld,%ld,%ld,%ld,%d", &a[0], &a[1], &a[2], &a[3], &max) < 4) return normal;
+    RECT r{a[0], a[1], a[2], a[3]};
+    if (r.right - r.left < 240 || r.bottom - r.top < 160 || !MonitorFromRect(&r, MONITOR_DEFAULTTONULL)) return normal;
+    WINDOWPLACEMENT p{sizeof p};
+    GetWindowPlacement(h, &p);
+    p.rcNormalPosition = r;
+    p.showCmd = SW_HIDE;
+    p.flags = 0;
+    SetWindowPlacement(h, &p);
+    return max ? SW_SHOWMAXIMIZED : normal;
+}
+
+// --- tray icon and Windows notifications -------------------------------------------------------------
+static void Notify(const string& text) {
+    if (!GetSettings().winNotify || !tray.hWnd) return;
+    tray.uFlags = NIF_INFO;
+    tray.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON;
+    wcsncpy_s(tray.szInfoTitle, L"Hypercast", _TRUNCATE);
+    wcsncpy_s(tray.szInfo, Widen(text).c_str(), _TRUNCATE);
+    if (!Shell_NotifyIconW(NIM_MODIFY, &tray)) Log("Windows notification failed");
+}
+
+static void ShowPanel() {
+    if (IsIconic(panelWnd)) ShowWindow(panelWnd, SW_RESTORE);
+    ShowWindow(panelWnd, SW_SHOW);
+    SetForegroundWindow(panelWnd);
+}
+
+// --- problem reports ----------------------------------------------------------------------------------
+static LONG WINAPI Crashed(EXCEPTION_POINTERS* e) {
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t name[64];
+    swprintf_s(name, L"\\crash %04d-%02d-%02d %02d-%02d-%02d.dmp", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    CreateDirectoryW((DataDir() + L"\\crashes").c_str(), nullptr);
+    HANDLE f = CreateFileW((DataDir() + L"\\crashes" + name).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (f != INVALID_HANDLE_VALUE) {
+        MINIDUMP_EXCEPTION_INFORMATION x{GetCurrentThreadId(), e, FALSE};
+        MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), f, MiniDumpWithThreadInfo, &x, nullptr, nullptr);
+        CloseHandle(f);
+    }
+    Log("crashed: %08x at %p", e->ExceptionRecord->ExceptionCode, e->ExceptionRecord->ExceptionAddress);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+// A zip on the desktop with what helps to find a problem: the logs, the settings without secrets,
+// the newest crash dump and a few facts about this PC. Nothing is sent anywhere.
+static wstring MakeReport() {
+    wchar_t temp[MAX_PATH];
+    GetTempPathW(MAX_PATH, temp);
+    wstring dir = wstring(temp) + L"Hypercast-report";
+    SHFILEOPSTRUCTW op{nullptr, FO_DELETE};
+    wstring from = dir + L'\0';
+    op.pFrom = from.c_str();
+    op.fFlags = FOF_NO_UI;
+    SHFileOperationW(&op);
+    CreateDirectoryW(dir.c_str(), nullptr);
+    for (const wchar_t* f : {L"log.txt", L"log-previous.txt"}) CopyFileW((DataDir() + L"\\" + f).c_str(), (dir + L"\\" + f).c_str(), FALSE);
+    Settings s = GetSettings();
+    s.obsPassword = s.obsPassword.empty() ? "" : "(set)";
+    s.dockToken = s.wifiAddr = s.phoneSerial = s.chatChannel = s.obsReplayScene = "";
+    s.panelPos = s.outputPos = "";
+    std::ofstream(dir + L"\\settings.json") << s.ToJson();
+    EngineStats st = engine.Stats();
+    OSVERSIONINFOEXW os{sizeof os};
+    using RtlGetVersion = LONG(WINAPI*)(OSVERSIONINFOEXW*);
+    if (auto f = (RtlGetVersion)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion")) f(&os);
+    std::ofstream(dir + L"\\about.txt") << Format("Hypercast %s\nWindows %lu.%lu.%lu\nGraphics: %s\nPhone state: %s, video %dx%d, canvas %dx%d\n",
+        APP_VERSION, os.dwMajorVersion, os.dwMinorVersion, os.dwBuildNumber, st.gpu.c_str(), phone.State() == PhoneState::Live ? "connected" : "not connected",
+        st.videoW, st.videoH, st.canvasW, st.canvasH);
+    WIN32_FIND_DATAW fd;
+    wstring newest;
+    FILETIME best{};
+    HANDLE h = FindFirstFileW((DataDir() + L"\\crashes\\*.dmp").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do if (CompareFileTime(&fd.ftLastWriteTime, &best) > 0) { best = fd.ftLastWriteTime; newest = fd.cFileName; } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    if (!newest.empty()) CopyFileW((DataDir() + L"\\crashes\\" + newest).c_str(), (dir + L"\\" + newest).c_str(), FALSE);
+    PWSTR desk = nullptr;
+    SHGetKnownFolderPath(FOLDERID_Desktop, 0, nullptr, &desk);
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t name[96];
+    swprintf_s(name, L"\\Hypercast report %04d-%02d-%02d %02d-%02d.zip", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
+    wstring zip = wstring(desk ? desk : temp) + name;
+    CoTaskMemFree(desk);
+    wchar_t sys[MAX_PATH];
+    GetSystemDirectoryW(sys, MAX_PATH);
+    RunHidden(L"\"" + wstring(sys) + L"\\tar.exe\" -a -c -f \"" + zip + L"\" -C \"" + dir + L"\" .", 30000);
+    return GetFileAttributesW(zip.c_str()) == INVALID_FILE_ATTRIBUTES ? L"" : zip;
+}
+
+// Looks for a crash dump the last run left behind.
+static void CheckLastCrash() {
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((DataDir() + L"\\crashes\\*.dmp").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    FILETIME now, newest{};
+    do if (CompareFileTime(&fd.ftLastWriteTime, &newest) > 0) newest = fd.ftLastWriteTime; while (FindNextFileW(h, &fd));
+    FindClose(h);
+    GetSystemTimeAsFileTime(&now);
+    ULARGE_INTEGER a{newest.dwLowDateTime, newest.dwHighDateTime}, b{now.dwLowDateTime, now.dwHighDateTime};
+    if (b.QuadPart - a.QuadPart < 10000000ull * 3600 * 24) crashNote = "crashed";
+}
+
+// Looks for a new version now and then every hour.
+static void CheckUpdatesNow(bool loud) {
+    if (checking.exchange(true)) return;
+    Background([loud] {
+        bool found = CheckUpdate(update);
+        if (found) { updateReady = true; Log("update %s available", update.version.c_str()); }
+        else if (loud) Toast("update-none");
+        checking = false;
+    });
 }
 
 static void SaveClip() {
@@ -158,12 +311,14 @@ static void Command(const string& msg) {
     if (f.empty()) return;
     const string& c = f[0];
     if (c == "set" && f.size() >= 3) {
-        if (f[1] == "dockToken" || !SetSetting(f[1], f[2])) return;
+        if (f[1] == "dockToken" || f[1] == "bannersBefore" || f[1] == "panelPos" || f[1] == "outputPos") return;
+        if (!SetSetting(f[1], f[1] == "obsPassword" ? ProtectSecret(f[2]) : f[2])) return;
         if (!profileApp.empty() && ProfileKey(f[1])) SaveProfile(profileApp);
         else saveAt = NowMs() + 800;
-        static const char* reconnect[] = {"phoneRes", "bitrate", "phoneFps", "audio", "control"};
+        static const char* reconnect[] = {"phoneRes", "bitrate", "phoneFps", "audio", "control", "codec"};
         for (auto* k : reconnect) if (f[1] == k) phone.Restart();
         if (f[1] == "onTop") ApplyOnTop();
+        if (f[1].rfind("key", 0) == 0) RegisterKeys();
     } else if (c == "reset") {
         Settings def, old = GetSettings();
         def.lang = old.lang;                 // keep language, chat channel, OBS and dock details
@@ -171,6 +326,11 @@ static void Command(const string& msg) {
         def.obsPassword = old.obsPassword;
         def.dockToken = old.dockToken;
         def.wifiAddr = old.wifiAddr;
+        def.bannersBefore = old.bannersBefore;
+        def.welcomed = old.welcomed;
+        def.panelPos = old.panelPos;
+        def.outputPos = old.outputPos;
+        def.phoneSerial = old.phoneSerial;
         if (!profileApp.empty()) { DeleteFileW(ProfilePath(profileApp).c_str()); profileApp.clear(); }
         ReplaceSettings(def);
         saveAt = NowMs() + 200;
@@ -183,6 +343,11 @@ static void Command(const string& msg) {
         saveAt = NowMs() + 200;
     } else if (c == "clip") SaveClip();
     else if (c == "replay") engine.PlayReplay();
+    else if (c == "record") {
+        bool was = engine.RecordingSeconds() > 0;
+        if (!was) Toast("record-started");
+        engine.ToggleRecording([](wstring f) { Toast(f.empty() ? "record-failed" : "record-saved", f); });
+    }
     else if (c == "shot") { wstring p = Stamp(L"png"); engine.SaveShot(p); Toast("shot-saved", p); }
     else if (c == "panic") g.panic = !g.panic;
     else if (c == "reconnect") phone.Restart();
@@ -221,6 +386,23 @@ static void Command(const string& msg) {
             obsScenes = j + "]";
         });
     } else if (c == "copydock") { CopyText(dock.Url()); Toast("dock-copied"); }
+    else if (c == "keycapture" && f.size() >= 2) { keysPaused = f[1] == "1"; RegisterKeys(); }
+    else if (c == "notify" && f.size() >= 2) { if (GetForegroundWindow() != panelWnd) Notify(f[1]); }
+    else if (c == "checkupdate") CheckUpdatesNow(true);
+    else if (c == "report") {
+        if (busy.exchange(true)) return;
+        Toast("report-working");
+        Background([] { wstring z = MakeReport(); Toast(z.empty() ? "report-failed" : "report-saved", z); busy = false; });
+    }
+    else if (c == "crashseen") crashNote.clear();
+    else if (c == "driver") ShellExecuteW(nullptr, L"open", phone.DriverBrand() == "samsung" ? L"https://developer.samsung.com/android-usb-driver" : L"https://developer.android.com/studio/run/oem-usb", nullptr, nullptr, SW_SHOWNORMAL);
+    else if (c == "pick" && f.size() >= 2) { SetSetting("phoneSerial", f[1]); saveAt = NowMs() + 200; phone.Restart(); }
+    else if (c == "pair" && f.size() >= 3) {
+        if (busy.exchange(true)) return;
+        Toast("pair-working");
+        string address = Trim(f[1]), code = Trim(f[2]);
+        Background([address, code] { string r = phone.Pair(address, code); Toast(r.empty() ? "pair-ready" : r); saveAt = NowMs() + 200; busy = false; });
+    }
     else if (c == "testpad") {               // test mode: a controller appears on the phone for five seconds
         Background([] {
             static const std::vector<uint8_t> desc = {0x05, 0x01, 0x09, 0x05, 0xA1, 0x01, 0x05, 0x09, 0x19, 0x01, 0x29, 0x10, 0x15, 0x00, 0x25, 0x01, 0x95, 0x10, 0x75, 0x01, 0x81, 0x02, 0xC0};
@@ -247,6 +429,7 @@ static const char* StateName(PhoneState s) {
         case PhoneState::Starting: return "starting";
         case PhoneState::NoPhone: return "nophone";
         case PhoneState::NoDebugging: return "nodebug";
+        case PhoneState::NoDriver: return "nodriver";
         case PhoneState::Unauthorized: return "unauthorized";
         case PhoneState::Offline: return "offline";
         case PhoneState::Connecting: return "connecting";
@@ -272,19 +455,24 @@ static string StateJson(bool dockView) {
     }
     { std::lock_guard l(extraLock); scenes = obsScenes; }
     double off = g.clockOffset;
-    return Format("{\"version\":\"%s\",\"uiLang\":\"%s\",\"dock\":%s,\"settings\":%s,\"phone\":{\"state\":\"%s\",\"name\":%s,\"problem\":%s,\"app\":%s,\"link\":\"%s\"},"
+    string phonesJson = "[";
+    for (auto& e : phone.Phones())
+        phonesJson += (phonesJson.size() > 1 ? "," : "") + Format("{\"serial\":%s,\"name\":%s,\"wifi\":%s}", JsonText(e.serial).c_str(), JsonText(e.name).c_str(), e.wireless ? "true" : "false");
+    phonesJson += "]";
+    return Format("{\"version\":\"%s\",\"uiLang\":\"%s\",\"dock\":%s,\"settings\":%s,\"phone\":{\"state\":\"%s\",\"name\":%s,\"problem\":%s,\"app\":%s,\"appName\":%s,\"driver\":%s,\"link\":\"%s\"},"
                   "\"profile\":%s,\"stats\":{\"source\":%.1f,\"output\":%.1f,\"delay\":%.1f,\"total\":%.1f,\"decode\":%.2f,\"gpu\":%.2f,\"mbit\":%.1f,"
                   "\"video\":\"%dx%d\",\"canvas\":\"%dx%d\",\"multiplier\":%d,\"replaying\":%s,\"hidden\":%s,\"reduced\":%s,\"vcam\":%s},"
                   "\"gpu\":%s,\"battery\":%d,\"temp\":%.1f,\"panic\":%s,\"chat\":%s,\"chatOn\":%s,\"hotkeys\":%s,\"gamepads\":%d,"
-                  "\"obsScenes\":%s,\"dockUrl\":%s,\"update\":%s,\"busy\":%s,\"toast\":%s}",
+                  "\"obsScenes\":%s,\"dockUrl\":%s,\"update\":%s,\"busy\":%s,\"hevc\":%s,\"recording\":%.0f,\"buffer\":%.0f,\"phones\":%s,\"keyFails\":%s,\"notes\":%s,\"progress\":%.2f,\"checking\":%s,\"crash\":%s,\"toast\":%s}",
                   APP_VERSION, uiLang.c_str(), dockView ? "true" : "false", s.ToJson().c_str(), StateName(phone.State()), JsonText(phone.Name()).c_str(),
-                  JsonText(phone.Problem()).c_str(), JsonText(app).c_str(), phone.Wireless() ? "wifi" : "usb",
+                  JsonText(phone.Problem()).c_str(), JsonText(app).c_str(), JsonText(phone.AppLabel(app)).c_str(), JsonText(phone.DriverBrand()).c_str(), phone.Wireless() ? "wifi" : "usb",
                   !app.empty() && profileApp == app ? "true" : "false", st.sourceFps, st.outputFps, st.delayMs, std::isnan(off) ? 0.f : st.totalMs,
                   st.decodeMs, st.gpuMs, st.mbit, st.videoW, st.videoH, st.canvasW, st.canvasH, st.multiplier, st.replaying ? "true" : "false",
                   st.hidden ? "true" : "false", JsonText(st.reduced).c_str(), JsonText(st.vcam).c_str(), JsonText(st.gpu).c_str(), (int)g.battery,
                   g.batteryTemp / 10.0, g.panic ? "true" : "false", JsonText(chat.Status()).c_str(), chat.On() ? "true" : "false",
                   hotkeysOk ? "true" : "false", gamepads.Connected(), scenes.c_str(), JsonText(dockView ? "" : dock.Url()).c_str(),
-                  updateReady ? JsonText(update.version).c_str() : "null", busy ? "true" : "false", toast.c_str());
+                  updateReady ? JsonText(update.version).c_str() : "null", busy ? "true" : "false", Decoder::HevcAvailable() ? "true" : "false", engine.RecordingSeconds(), engine.BufferMB(), phonesJson.c_str(), JsonText(hotkeyFails).c_str(),
+                  JsonText(updateReady ? update.notes : "").c_str(), (float)g.updateProgress, checking ? "true" : "false", JsonText(crashNote).c_str(), toast.c_str());
 }
 
 static void Tick() {
@@ -293,15 +481,13 @@ static void Tick() {
     if (saveAt && now > saveAt) { saveAt = 0; SaveSettingsFile(); }
     string app = phone.FocusedApp();
     if (app != lastApp) { lastApp = app; AppChanged(app); }
-    // Auto clips: a loud moment after a quieter stretch saves the seconds before it.
-    if (GetSettings().autoClip && phone.State() == PhoneState::Live) {
-        float level = g.level;
-        if (level < 0.35f) { if (!loudSince) loudSince = now; }
-        else if (level > 0.85f && loudSince && now - loudSince > 3000 && now - lastAutoClip > 30000) {
-            lastAutoClip = now;
-            loudSince = 0;
-            SaveClip();
-        }
+    // Auto clips: a sudden loud moment saves the seconds before it, at most every 30 s.
+    // The clip is cut a moment later, so the reaction is in it too.
+    double loud = g.loudAt;
+    if (GetSettings().autoClip && phone.State() == PhoneState::Live && loud > loudSince && now - loud > 2500 && now - lastAutoClip > 30000) {
+        lastAutoClip = now;
+        loudSince = loud;
+        SaveClip();
     }
 }
 
@@ -390,20 +576,63 @@ static LRESULT CALLBACK OutputProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 static LRESULT CALLBACK PanelProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
         case WM_SIZE: if (webCtl) { RECT r; GetClientRect(h, &r); webCtl->put_Bounds(r); } return 0;
-        case WM_TIMER: Tick(); return 0;
+        case WM_TIMER:
+            if (w == 2) { SetTimer(h, 2, 3600 * 1000, nullptr); if (GetSettings().updateCheck && !updateReady) CheckUpdatesNow(false); return 0; }
+            Tick();
+            return 0;
         case WM_REMOTE: { std::unique_ptr<string> s((string*)l); Command(*s); return 0; }    // from the OBS dock
         case WM_HOTKEY:
             if (w == HK_HIDE) g.panic = !g.panic;
             else if (w == HK_CLIP) SaveClip();
             else if (w == HK_REPLAY) engine.PlayReplay();
             else if (w == HK_SHOT) Command("shot");
+            else if (w == HK_RECORD) Command("record");
+            return 0;
+        case WM_TRAY:
+            if (LOWORD(l) == WM_LBUTTONUP || LOWORD(l) == NIN_BALLOONUSERCLICK) ShowPanel();
+            else if (LOWORD(l) == WM_RBUTTONUP) {
+                HMENU m = CreatePopupMenu();
+                // the panel's language, or Windows' when none was chosen
+                string lang = GetSettings().lang;
+                if (lang.empty()) {
+                    LANGID id = PRIMARYLANGID(GetUserDefaultUILanguage());
+                    lang = id == LANG_GERMAN ? "de" : id == LANG_SPANISH ? "es" : id == LANG_FRENCH ? "fr" : id == LANG_PORTUGUESE ? "pt" : id == LANG_TURKISH ? "tr" : "en";
+                }
+                static const std::map<string, std::array<const wchar_t*, 5>> words = {
+                    {"en", {L"Show panel", L"Save clip", L"Hide screen", L"Show screen", L"Quit"}},
+                    {"de", {L"Bedienfeld zeigen", L"Clip speichern", L"Ausblenden", L"Einblenden", L"Beenden"}},
+                    {"es", {L"Mostrar panel", L"Guardar clip", L"Ocultar", L"Mostrar", L"Salir"}},
+                    {"fr", {L"Afficher le panneau", L"Sauver le clip", L"Masquer", L"Afficher", L"Quitter"}},
+                    {"pt", {L"Mostrar painel", L"Salvar clipe", L"Ocultar", L"Mostrar", L"Sair"}},
+                    {"tr", {L"Paneli göster", L"Klibi kaydet", L"Gizle", L"Göster", L"Çık"}}};
+                auto w = words.count(lang) ? words.at(lang) : words.at("en");
+                AppendMenuW(m, 0, 1, w[0]);
+                AppendMenuW(m, 0, 2, w[1]);
+                AppendMenuW(m, 0, 3, g.panic ? w[3] : w[2]);
+                AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+                AppendMenuW(m, 0, 4, w[4]);
+                POINT p;
+                GetCursorPos(&p);
+                SetForegroundWindow(h);
+                int pick = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, h, nullptr);
+                DestroyMenu(m);
+                if (pick == 1) ShowPanel();
+                else if (pick == 2) SaveClip();
+                else if (pick == 3) g.panic = !g.panic;
+                else if (pick == 4) DestroyWindow(h);
+            }
             return 0;
         case WM_DPICHANGED: {
             RECT* r = (RECT*)l;
             SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
             return 0;
         }
-        case WM_DESTROY: PostQuitMessage(0); return 0;
+        case WM_DESTROY:
+            SetSetting("panelPos", PlaceText(panelWnd, false));
+            SetSetting("outputPos", PlaceText(outWnd, fullscreen));
+            Shell_NotifyIconW(NIM_DELETE, &tray);
+            PostQuitMessage(0);
+            return 0;
     }
     return DefWindowProcW(h, m, w, l);
 }
@@ -494,7 +723,10 @@ static int Uninstall() {
     c.pButtons = b;
     c.dwCommonButtons = TDCBF_CANCEL_BUTTON;
     if (FAILED(TaskDialogIndirect(&c, &r, nullptr, &wipe)) || r != IDOK) return 1;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Programs, 0, nullptr, &p))) { DeleteFileW((wstring(p) + L"\\Hypercast.lnk").c_str()); CoTaskMemFree(p); }
+    for (auto id : {FOLDERID_Programs, FOLDERID_Desktop})
+        if (SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &p))) { DeleteFileW((wstring(p) + L"\\Hypercast.lnk").c_str()); CoTaskMemFree(p); }
+    HKEY run;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, KEY_WRITE, &run) == ERROR_SUCCESS) { RegDeleteValueW(run, L"Hypercast"); RegCloseKey(run); }
     RegDeleteKeyW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Hypercast");
     wstring cmd = L"cmd.exe /c ping -n 3 127.0.0.1 >nul & rmdir /s /q \"" + dir + L"\"";
     if (wipe) cmd += L" & rmdir /s /q \"" + DataDir() + L"\"";
@@ -561,11 +793,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     Options o;
     int argc = 0;
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    bool uninstall = false;
+    bool uninstall = false, minimized = false;
     for (int i = 1; i < argc; i++) {
         wstring a = argv[i], v = i + 1 < argc ? argv[i + 1] : L"";
         auto num = [&] { i++; return _wtof(v.c_str()); };
         if (a == L"--uninstall") uninstall = true;
+        else if (a == L"--minimized") minimized = true;          // started with Windows
         else if (a == L"--file") { o.file = v; i++; }
         else if (a == L"--bench") { o.bench = v; i++; }
         else if (a == L"--size") { swscanf_s(v.c_str(), L"%dx%d", &o.w, &o.h); i++; }
@@ -578,6 +811,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         else if (a == L"--irc") { o.irc = Narrow(v); i++; }
         else if (a == L"--panel-js") { panelScript = v; i++; }
         else if (a == L"--slow-gpu") g.slowGpu = (float)num();
+        else if (a == L"--soft-decode") g.softDecode = true;
         else if (a == L"--tune") {
             string s = Narrow(v);
             size_t e = s.find('=');
@@ -590,6 +824,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         else if (a == L"--set") { string s = Narrow(v); size_t e = s.find('='); if (e != string::npos) SetSetting(s.substr(0, e), s.substr(e + 1)); i++; }
     }
     LocalFree(argv);
+    SetUnhandledExceptionFilter(Crashed);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (uninstall) return Uninstall();
 
@@ -671,23 +906,23 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     dock.command = [](const string& m) { PostMessageW(panelWnd, WM_REMOTE, 0, (LPARAM) new string(m)); };
     dock.Start(GetSettings().dockToken);
 
-    if (GetSettings().updateCheck)
-        Background([] {
-            Sleep(8000);
-            for (int i = 0; i < 1000; i++) {
-                if (CheckUpdate(update)) { updateReady = true; Log("update %s available", update.version.c_str()); return; }
-                Sleep(6 * 3600 * 1000);
-            }
-        });
-
-    ShowWindow(outWnd, SW_SHOWNOACTIVATE);
-    ShowWindow(panelWnd, SW_SHOW);
+    CheckLastCrash();
+    int outShow = RestorePlace(outWnd, GetSettings().outputPos, SW_SHOWNOACTIVATE), panelShow = RestorePlace(panelWnd, GetSettings().panelPos, SW_SHOW);
+    ShowWindow(outWnd, minimized ? SW_SHOWMINNOACTIVE : outShow == SW_SHOWMAXIMIZED ? SW_SHOWMAXIMIZED : SW_SHOWNOACTIVATE);
+    ShowWindow(panelWnd, minimized ? SW_SHOWMINNOACTIVE : panelShow);
     ApplyOnTop();
-    hotkeysOk = RegisterHotKey(panelWnd, HK_HIDE, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_F9) &
-                RegisterHotKey(panelWnd, HK_CLIP, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_F10) &
-                RegisterHotKey(panelWnd, HK_REPLAY, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_F11) &
-                RegisterHotKey(panelWnd, HK_SHOT, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_F8);
+    RegisterKeys();
+    tray.hWnd = panelWnd;
+    tray.uID = 1;
+    tray.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
+    tray.uCallbackMessage = WM_TRAY;
+    tray.hIcon = icon;
+    tray.hBalloonIcon = icon;
+    wcscpy_s(tray.szTip, L"Hypercast");
+    if (o.file.empty()) Shell_NotifyIconW(NIM_ADD, &tray);
+    else tray.hWnd = nullptr;
     SetTimer(panelWnd, 1, 250, nullptr);
+    if (GetSettings().updateCheck && o.file.empty()) SetTimer(panelWnd, 2, 8000, nullptr);     // first look soon, then every hour
     StartPanel();
 
     double started = NowMs();
@@ -713,13 +948,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         if (o.quitAfter > 0 && t > o.quitAfter) DestroyWindow(panelWnd);
     }
 
-    SaveSettingsFile();
     dock.Stop();
     chat.Stop();
     gamepads.Stop();
     engine.Stop();
-    phone.Stop();
+    phone.Stop();                 // puts the phone's own settings back first
     audio.Stop();
+    SaveSettingsFile();
     webCtl.Reset();
     web.Reset();
     MFShutdown();

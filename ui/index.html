@@ -53,7 +53,7 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 .device .gap { flex: 1; }
 .profile { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 8px 12px; border-radius: 4px; background: var(--group); cursor: pointer; }
 .profile[hidden] { display: none; }
-.profile span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile > span:not(.sw) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile b { font-weight: 600; }
 .meters { display: grid; grid-template-columns: repeat(4, 1fr); margin: 16px 0 0; border-top: 1px solid var(--line); padding-top: 12px; }
 .meters div + div { border-left: 1px solid var(--line); padding-left: 12px; }
@@ -137,6 +137,39 @@ ol.obs li::marker { font-family: var(--num); color: var(--text-3); }
 .toast.show { transform: none; }
 .panic { position: fixed; inset: 0; border: 2px solid var(--on-air); pointer-events: none; display: none; }
 .panic.show { display: block; }
+header { position: relative; }
+.rec { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; font: 600 12px/16px var(--num); letter-spacing: .4px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.rec::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--on-air); }
+.menu { position: absolute; right: 0; top: 36px; z-index: 6; min-width: 208px; padding: 4px; background: #2c2c2c; border: 1px solid #454545; border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); }
+.menu button { display: flex; width: 100%; justify-content: space-between; background: none; border: 0; }
+.menu button:hover { background: var(--control); }
+.menu button.sel::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text); }
+.tip { position: fixed; z-index: 10; max-width: 280px; padding: 4px 8px; background: #2c2c2c; border: 1px solid #454545; border-radius: 4px; color: var(--text); font-size: 12px; line-height: 16px;
+  pointer-events: none; opacity: 0; transition: opacity .08s; }
+.tip.show { opacity: 1; }
+.updatebox { margin-top: 12px; }
+.notes { color: var(--text-2); font-size: 12px; line-height: 16px; white-space: pre-line; max-height: 160px; overflow: auto; margin: 0 0 12px; user-select: text; }
+.notes:empty { display: none; }
+.bar { height: 4px; border-radius: 2px; background: var(--line); margin-bottom: 12px; overflow: hidden; }
+.bar span { display: block; height: 100%; width: 0; background: var(--ok); }
+.keys button.kbd { font: 12px/16px var(--num); height: 24px; padding: 0 6px; border-radius: 2px; background: var(--bg); justify-self: start; }
+.keys button.kbd.capture { border-color: var(--text); }
+.keys button.kbd.warn { border-color: var(--standby); color: var(--standby); }
+.crash { color: var(--text-2); margin: 12px 0 16px; }
+.crash svg.i { color: var(--standby); }
+.crash > span { flex: 1; }
+.crash .textbtn { height: 24px; font-size: 12px; }
+input.code { flex: 0 0 88px; }
+.welcome { position: fixed; inset: 0; z-index: 8; background: var(--bg); padding: 24px 24px 32px; overflow: auto; display: flex; flex-direction: column; gap: 16px; }
+.welcome h2 { font: 600 20px/28px var(--display); margin: 8px 0 0; }
+.welcome ol { margin: 0; padding: 0 0 0 20px; display: grid; gap: 12px; color: var(--text-2); }
+.welcome ol b { color: var(--text); font-weight: 600; }
+.welcome li { padding-left: 4px; }
+.welcome li::marker { font-family: var(--num); color: var(--text-3); }
+.welcome .seg { align-self: flex-start; }
+button.primary { height: 40px; padding: 0 20px; background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 600; }
+button.primary:hover { background: #fff; }
+.toast { z-index: 9; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -144,11 +177,20 @@ ol.obs li::marker { font-family: var(--num); color: var(--text-3); }
 <header>
   <div class="brand">Hypercast</div>
   <div class="tools">
-    <button class="update" id="updateBtn" data-cmd="update" hidden></button>
-    <button class="textbtn" id="lang"><i data-i="globe"></i><b id="langCode"></b></button>
+    <span class="rec" id="rec" hidden></span>
+    <button class="update" id="updateBtn" hidden></button>
+    <button class="textbtn" id="lang" aria-haspopup="menu"><i data-i="globe"></i><b id="langCode"></b></button>
     <button class="textbtn" id="helpBtn"><i data-i="help"></i></button>
   </div>
+  <div class="menu" id="langMenu" role="menu" hidden></div>
 </header>
+<div class="group updatebox" id="updateBox" hidden><div class="row">
+  <div class="label"><b id="updTitle"></b></div>
+  <p class="notes" id="updNotes"></p>
+  <div class="bar" id="updBar" hidden><span></span></div>
+  <div class="buttons"><button data-cmd="update" id="updInstall"><i data-i="download"></i><span></span></button><button id="updLater"><span data-t="updLater"></span></button></div>
+</div></div>
+<p class="notice crash" id="crashNotice" hidden><i data-i="alert"></i><span data-t="crashText"></span><button class="textbtn" data-cmd="report" data-t="btnReport"></button><button class="textbtn" data-cmd="crashseen" id="crashClose"><i data-i="close"></i></button></p>
 
 <div class="status">
   <span class="led" id="dot"></span>
@@ -192,9 +234,11 @@ ol.obs li::marker { font-family: var(--num); color: var(--text-3); }
   </div>
   <h3 data-t="phoneSide" data-help="helpPhone"></h3>
   <div class="group">
+    <div class="row" id="pickRow"><div class="label"><span data-t="whichPhone"></span></div><select id="phoneSelect"></select></div>
     <div class="row"><div class="label"><span data-t="phoneRes"></span></div><div class="seg" data-key="phoneRes" data-opts="0 1920 1280 960" data-names="resNative 1920 1280 960"></div></div>
     <div class="row"><div class="label"><span data-t="phoneFps"></span></div><div class="seg" data-key="phoneFps" data-opts="30 60 90 120"></div></div>
     <div class="row"><div class="label"><span data-t="bitrate"></span><em data-show="bitrate" data-unit=" Mbit/s"></em></div><input type="range" data-key="bitrate" min="8" max="80" step="4"></div>
+    <div class="row"><div class="label"><span data-t="codec"></span></div><div class="seg" data-key="codec" data-opts="0 1" data-names="H.264 H.265" id="codecSeg"></div><p class="hint" id="codecHint"></p></div>
   </div>
   <h3 data-t="colour"></h3>
   <div class="group">
@@ -246,9 +290,9 @@ ol.obs li::marker { font-family: var(--num); color: var(--text-3); }
   </div>
   <h3 data-t="clips"></h3>
   <div class="group">
-    <div class="row"><div class="label"><span data-t="clipLen"></span><em data-show="clipSeconds" data-unit=" s"></em></div><input type="range" data-key="clipSeconds" min="10" max="120" step="5"></div>
+    <div class="row"><div class="label"><span data-t="clipLen"></span><em data-show="clipSeconds" data-unit=" s"></em></div><input type="range" data-key="clipSeconds" min="10" max="120" step="5"><p class="hint" id="bufferHint"></p></div>
     <div class="row tog" data-key="autoClip"><i data-i="wave"></i><span data-t="autoClip"></span><span class="sw"></span></div>
-    <div class="row"><div class="buttons"><button data-cmd="shot"><i data-i="camera"></i><span data-t="btnShot"></span></button><button data-cmd="openclips"><i data-i="folder"></i><span data-t="btnFolder"></span></button></div></div>
+    <div class="row"><div class="buttons"><button id="recBtn" data-cmd="record"><i data-i="record"></i><span></span></button><button data-cmd="shot"><i data-i="camera"></i><span data-t="btnShot"></span></button><button data-cmd="openclips"><i data-i="folder"></i><span data-t="btnFolder"></span></button></div></div>
   </div>
 </section>
 
@@ -256,6 +300,8 @@ ol.obs li::marker { font-family: var(--num); color: var(--text-3); }
   <h3 data-t="hPrivacy" data-help="helpPrivacy"></h3>
   <div class="group">
     <div class="row tog" data-key="shieldAuto"><i data-i="shield"></i><span data-t="shieldAuto"></span><span class="sw"></span></div>
+    <div class="row"><div class="label"><span data-t="safeDelay"></span></div><div class="seg" data-key="safeDelay" data-opts="0 250 500 1000" data-names="sdOff sd250 sd500 sd1000"></div></div>
+    <div class="row tog" data-key="noBanners"><i data-i="bellOff"></i><span data-t="noBanners"></span><span class="sw"></span></div>
     <div class="row tog" data-key="dnd"><i data-i="moon"></i><span data-t="dnd"></span><span class="sw"></span></div>
   </div>
   <h3 data-t="hControl"></h3>
@@ -269,7 +315,9 @@ ol.obs li::marker { font-family: var(--num); color: var(--text-3); }
   <div class="group">
     <div class="row"><div class="label"><span data-t="chatChannel"></span></div><input type="text" id="channel" spellcheck="false" placeholder="twitch.tv/…"></div>
     <div class="row"><div class="label"><span data-t="chatMode"></span></div><div class="seg" data-key="chatMode" data-opts="0 1" data-names="chatQueue chatVote"></div></div>
+    <div class="row"><div class="label"><span data-t="chatWho"></span></div><div class="seg" data-key="chatWho" data-opts="0 1 2" data-names="whoAll whoSubs whoMods"></div></div>
     <div class="row"><div class="label"><span data-t="chatSeconds"></span><em data-show="chatSeconds" data-unit=" s"></em></div><input type="range" data-key="chatSeconds" min="2" max="15" step="1"></div>
+    <div class="row"><div class="label"><span data-t="chatCooldown"></span><em data-show="chatCooldown" data-unit=" s"></em></div><input type="range" data-key="chatCooldown" min="0" max="30" step="1"></div>
     <div class="row tog" data-key="chatSwipe"><i data-i="swipe"></i><span data-t="chatSwipe"></span><span class="sw"></span></div>
   </div>
   <div class="buttons"><button id="chatBtn" data-cmd="chat"><i data-i="chat"></i><span></span></button></div>
@@ -292,15 +340,19 @@ ol.obs li::marker { font-family: var(--num); color: var(--text-3); }
   <h3 data-t="hDevices" data-help="helpDevices"></h3>
   <div class="group">
     <div class="row tog" data-key="vcam"><i data-i="webcam"></i><span><span data-t="vcam"></span><small id="vcamState"></small></span><span class="sw"></span></div>
+    <div class="row" id="vcamSizeRow"><div class="label"><span data-t="vcamSize"></span></div><div class="seg" data-key="vcamSize" data-opts="0 1 2" data-names="vc1080 vc720 vcTall"></div></div>
     <div class="row tog" data-key="gamepad"><i data-i="gamepad"></i><span><span data-t="gamepad"></span><small id="padState"></small></span><span class="sw"></span></div>
   </div>
   <h3 data-t="hWifi" data-help="helpWifi"></h3>
   <div class="group">
     <div class="row"><div class="buttons"><button data-cmd="wifi" id="wifiBtn"><i data-i="wifi"></i><span></span></button></div></div>
+    <div class="row"><div class="label"><span data-t="pairTitle"></span></div><div class="inline"><input type="text" id="pairAddr" spellcheck="false"><input type="text" id="pairCode" class="code" spellcheck="false" inputmode="numeric"><button id="pairBtn"><i data-i="link"></i><span data-t="btnPair"></span></button></div></div>
   </div>
   <h3 data-t="hUpdates"></h3>
   <div class="group">
     <div class="row tog" data-key="updateCheck"><i data-i="download"></i><span data-t="updateCheck"></span><span class="sw"></span></div>
+    <div class="row tog" data-key="winNotify"><i data-i="bell"></i><span data-t="winNotify"></span><span class="sw"></span></div>
+    <div class="row"><div class="buttons"><button data-cmd="checkupdate" id="checkBtn"><i data-i="reset"></i><span></span></button></div></div>
   </div>
 </section>
 
@@ -309,6 +361,7 @@ ol.obs li::marker { font-family: var(--num); color: var(--text-3); }
   <div class="group"><ol class="obs" id="obsSteps"></ol></div>
   <h3 data-t="keysTitle"></h3>
   <div class="group"><div class="keys" id="keys"></div></div>
+  <p class="hint" data-t="keyHint"></p>
   <p class="hint warn" id="hotkeyWarn"></p>
   <h3 data-t="sound"></h3>
   <div class="group">
@@ -316,10 +369,17 @@ ol.obs li::marker { font-family: var(--num); color: var(--text-3); }
     <div class="row"><div class="label"><span data-t="volume"></span><em data-show="volume" data-pct></em></div><input type="range" data-key="volume" min="0" max="1" step="0.05"></div>
     <div class="row"><div class="label"><span data-t="audioBuffer"></span><em data-show="audioBuffer" data-unit=" ms"></em></div><input type="range" data-key="audioBuffer" min="20" max="150" step="5"></div>
   </div>
-  <div class="buttons"><button data-cmd="reconnect"><i data-i="usb"></i><span data-t="btnReconnect"></span></button><button data-cmd="reset"><i data-i="reset"></i><span data-t="btnReset"></span></button></div>
+  <div class="buttons"><button data-cmd="reconnect"><i data-i="usb"></i><span data-t="btnReconnect"></span></button><button data-cmd="reset"><i data-i="reset"></i><span data-t="btnReset"></span></button><button data-cmd="report"><i data-i="bug"></i><span data-t="btnReport"></span></button></div>
   <p class="about" id="about"></p>
 </section>
 
+<div class="welcome" id="welcome" hidden>
+  <div class="brand">Hypercast</div>
+  <div class="seg" id="wLang" role="radiogroup"></div>
+  <h2 data-t="wTitle"></h2>
+  <ol><li data-t="w1"></li><li data-t="w2"></li><li id="w3"></li></ol>
+  <div><button class="primary" id="wGo" data-t="wGo"></button></div>
+</div>
 <div class="toast" id="toast" role="status"><span id="toastText"></span><button id="toastBtn" data-cmd="showfile"><i data-i="folder"></i><span data-t="btnShow"></span></button></div>
 <div class="panic" id="panicFrame"></div>
 
@@ -369,7 +429,14 @@ const ICON = {
   window: '<rect x="2.5" y="4" width="15" height="12" rx="1.5"/><path d="M2.5 7.5h15"/>',
   reset: '<path d="M4 10a6 6 0 1 0 1.8-4.3"/><path d="M4 3.5v3h3"/>',
   layers: '<path d="M10 3l7.5 4-7.5 4-7.5-4z"/><path d="M2.5 11l7.5 4 7.5-4"/>',
-  stop: '<rect x="5.5" y="5.5" width="9" height="9" rx="1" fill="currentColor"/>'
+  stop: '<rect x="5.5" y="5.5" width="9" height="9" rx="1" fill="currentColor"/>',
+  record: '<circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="3" fill="currentColor"/>',
+  bell: '<path d="M6 13.5V9a4 4 0 0 1 8 0v4.5l1.5 2h-11z"/><path d="M8.5 17.5a1.6 1.6 0 0 0 3 0"/>',
+  bellOff: '<path d="M6 9a4 4 0 0 1 6.8-2.9M14 9.8v3.7l1.5 2H8"/><path d="M8.5 17.5a1.6 1.6 0 0 0 3 0"/><path d="M3.5 3.5l13 13"/>',
+  alert: '<path d="M10 3l7.5 13.5h-15z"/><path d="M10 8v4"/><circle cx="10" cy="14.3" r=".5" fill="currentColor"/>',
+  link: '<path d="M8.5 11.5l3-3"/><path d="M9.5 6.5l1-1a3 3 0 0 1 4.2 4.2l-1 1M10.5 13.5l-1 1a3 3 0 0 1-4.2-4.2l1-1"/>',
+  bug: '<rect x="6.5" y="6" width="7" height="10" rx="3.5"/><path d="M10 9.5v6M3.5 9.5H6.5M13.5 9.5h3M3.5 14H6.5M13.5 14h3M8 6L7 3.5M12 6l1-2.5"/>',
+  close: '<path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/>'
 };
 // Pictures for the choices, 28 x 20.
 const PIC = {
@@ -395,144 +462,8 @@ const PIC = {
 };
 const ico = n => `<svg class="i" viewBox="0 0 20 20" aria-hidden="true">${ICON[n]}</svg>`;
 
-const T = {
-  en: {
-    tabs: ["Picture", "Stage", "Effects", "Replay", "Privacy", "Chat", "Extras"], tabIcons: ["picture", "stage", "effects", "replay", "privacy", "chat", "extras"],
-    help: "Help", langCode: "DE", langName: "Deutsch", copy: "Copy address",
-    mSrc: "Frames per second from the phone", mOut: "Frames per second Hypercast shows", mDelayTotal: "About this long from the phone's screen to the output", mDelay: "Time Hypercast itself needs", mGpu: "Graphics card time per frame",
-    btnReplay: "Replay", btnReplayStop: "End", btnClip: "Save clip", btnHide: "Hide screen", btnUnhide: "Show screen",
-    hkReplay: "Ctrl+Shift+F11", hkClip: "Ctrl+Shift+F10", hkHide: "Ctrl+Shift+F9",
-    back: "Back", home: "Home", apps: "Recent apps", screenOff: "Phone screen off", screenOn: "Phone screen on", reconnect: "Try again", stepHelp: "More help",
-    usb: "Connected by cable", wifiLink: "Connected over Wi-Fi", profileFor: "Own settings for", battery: "Battery",
-    reduced: "Reduced to keep up:", rUpscaler: "AI level", rTargetFps: "60 fps", rFrameGen: "no frame generation",
-    hSharp: "Sharpness", hMotion: "Smoothness", hCanvas: "Canvas", hLook: "Look", hWindow: "Output window", hTouch: "Touches",
-    hReplay: "Instant replay", hPrivacy: "Automatic privacy", hControl: "Control", hChat: "Chat plays", hObs: "OBS", hDock: "Panel inside OBS",
-    hDevices: "Webcam and controller", hWifi: "Without cable", hUpdates: "Updates",
-    upscaler: "Upscaling", upPlain: "Plain", upFsr: "FSR 1", upAi: "AI", aiLevel: "AI level", upAiS: "Fast", upAiM: "Balanced", upAiL: "Best",
-    sharpness: "Sharpening", frameGen: "Frame generation", fgOff: "Off", fgSmooth: "Smooth", fgInstant: "Instant",
-    targetFps: "Target frame rate", autoPerf: "Turn settings down when the graphics card can't keep up",
-    phoneSide: "Phone", phoneRes: "Phone sends", resNative: "Full size", phoneFps: "Phone frame rate", bitrate: "Video quality",
-    colour: "Colour", vibrance: "Vibrance", contrast: "Contrast", brightness: "Brightness",
-    cv1440: "1440p", cv1080: "1080p", cv4k: "4K", cvPhone: "Phone", cvV1080: "Vertical", cvV1440: "Vertical 1440",
-    frame: "Phone frame", frNone: "None", frRound: "Rounded", frPhone: "Phone", fr3d: "3D",
-    backdrop: "Backdrop", bgBlur: "Blur", bgAurora: "Aurora", bgSynth: "Synthwave", bgBlack: "Black", bgClear: "See-through", bgColour: "Colour", bgPick: "Backdrop colour",
-    zoom: "Phone size", glow: "Glow", hud: "Show frame rate and delay on stream", onTop: "Keep the output window on top", btnOutput: "Show", btnFull: "Fullscreen",
-    fxOff: "Off", fxRipple: "Ripples", fxComet: "Comets", fxSpark: "Sparks", heatmap: "Heatmap of touches",
-    filter: "Filter", fNone: "None", fCrt: "CRT", fGb: "Handheld", fVhs: "VHS", fComic: "Comic", fAscii: "ASCII", fThermal: "Thermal",
-    replayLen: "Length", replaySpeed: "Speed", replayPip: "Live picture in a corner", clips: "Clips", clipLen: "Clip length", autoClip: "Save a clip at loud moments",
-    btnShot: "Screenshot", btnFolder: "Clips folder",
-    shieldAuto: "Hide when the keyboard, lock screen or notifications open", dnd: "Do Not Disturb while connected", control: "Control the phone with mouse and keyboard",
-    chatChannel: "Twitch channel", chatMode: "Mode", chatQueue: "First come", chatVote: "Vote", chatSeconds: "Vote time", chatSwipe: "Allow swipes", chatStart: "Start chat plays", chatStop: "Stop chat plays",
-    obsAdd: "Add Hypercast to the current scene", obsScene: "Scene during a replay", obsNone: "Don't switch", obsPass: "OBS password, only if you set one", obsPassSet: "Saved",
-    vcam: "Virtual webcam", vcamBusy: "OBS's own virtual camera is on. Stop it in OBS first.", vcamOn: "Pick OBS Virtual Camera in Discord, Zoom or Teams.",
-    gamepad: "Pass controllers to the phone", padNone: "No controller connected", padSome: "controller(s) connected",
-    wifiStart: "Continue without cable", wifiEnd: "Back to the cable", updateCheck: "Look for new versions", updateTo: "Update to",
-    obsTitle: "Show Hypercast in OBS", keysTitle: "Shortcuts", sound: "Sound", volume: "Volume on this PC", audioBuffer: "Sound buffer",
-    audioOn: "Play the phone's sound on the PC", btnReset: "Reset settings", btnReconnect: "Reconnect phone", btnShow: "Show",
-    obs: ["Fastest: <b>Extras › Add Hypercast to the current scene</b>", "By hand: Sources › + › <b>Game Capture</b>, mode <b>Capture specific window</b>, window <b>[Hypercast.exe]: Hypercast Output</b>",
-          "Tick <b>Capture Audio</b> for the phone's sound", "The output window can stay small, covered or minimised. OBS still receives the full picture."],
-    keys: [["Ctrl+Shift+F9", "Hide or show the screen"], ["Ctrl+Shift+F10", "Save clip"], ["Ctrl+Shift+F11", "Replay"], ["Ctrl+Shift+F8", "Screenshot"],
-           ["F11", "Fullscreen, in the output window"], ["Right click", "Back"], ["Middle click", "Home"]],
-    hotkeyWarn: "Another program already uses some of these shortcuts.",
-    st: { starting: "Getting ready", nophone: "Connect your Android phone", nodebug: "USB debugging is off", unauthorized: "Allow access on your phone",
-          offline: "The phone is not responding", connecting: "Connecting", live: "Connected", failed: "Could not start" },
-    sub: { nophone: "Use a USB cable that can transfer data.", nodebug: "Windows sees the phone, but it doesn't allow mirroring yet.",
-           unauthorized: "Unlock it, tick Always allow from this computer and tap Allow.", offline: "Unplug the cable and plug it back in.", connecting: "Starting the mirror on the phone." },
-    steps: { about: "Open <b>Settings › About phone</b>", build: "Tap <b>Build number</b> seven times", dev: "Open <b>{dev}</b> and turn on <b>USB debugging</b>", allow: "Confirm the question on the phone" },
-    dev: { honor: "Settings › System & updates › Developer options", samsung: "Settings › Developer options", xiaomi: "Settings › Additional settings › Developer options", other: "Settings › System › Developer options" },
-    buildName: { samsung: "Software information › Build number", xiaomi: "OS version" },
-    toast: { "clip-saving": "Saving clip", "clip-saved": "Clip saved", "clip-failed": "No clip yet. The phone has to be connected for a few seconds first.", "shot-saved": "Screenshot saved",
-             "profile-on": "This app now has its own settings", "profile-off": "This app uses the normal settings again",
-             "wifi-starting": "Switching to Wi-Fi", "wifi-ready": "Ready. You can unplug the cable now.", "wifi-off": "Turn on the phone's Wi-Fi first.", "wifi-failed": "The phone could not be reached over Wi-Fi.",
-             "wifi-nophone": "Connect the phone by cable first.", "wifi-ending": "Switching back to the cable", "wifi-ended": "Wi-Fi debugging is off again.",
-             "obs-added": "Hypercast is now in your OBS scene", "obs-fitted": "Hypercast was already in the scene and is fitted again", "obs-offline": "OBS is not running or its WebSocket server is off (Tools › WebSocket Server Settings).",
-             "obs-password": "OBS wants a password. Enter it under Extras.", "obs-failed": "OBS refused the request.", "dock-copied": "Address copied",
-             "update-loading": "Downloading the update", "update-download": "The update could not be downloaded.", "update-signature": "The update was not signed by Hypercast and was deleted.", "update-start": "The installer could not start." },
-    lang: "Deutsch", about: "Built on scrcpy (Apache 2.0), AMD FSR 1 and Anime4K (MIT). The licences are in the licenses folder.",
-    helpLabel: "Explain",
-    helpSharp: "<p>Only used when the phone picture is smaller than its spot on the stage, for example on a 4K canvas or when the phone sends a reduced size.</p><p><b>FSR 1</b> sharpens edges quickly. The <b>AI</b> levels were trained on drawn graphics and suit games and anime; the better ones need more graphics power.</p>",
-    helpMotion: "<p><b>Smooth</b> calculates the frames in between, for example from 30 to 60 fps. The picture arrives half a phone frame later, 17 ms at 30 fps.</p><p><b>Instant</b> predicts the next frames instead of waiting. No extra delay, slightly less precise at moving edges.</p><p>When the graphics card can't keep up, Hypercast first lowers the AI level, then the frame rate, then turns frame generation off, and goes back up once there is room again.</p>",
-    helpPhone: "<p>Lower sizes keep the phone cooler and save a few milliseconds. Hypercast scales the picture back up.</p><p>Changes here reconnect the phone for a moment.</p>",
-    helpCanvas: "<p>The picture size OBS receives, however large the output window is. The vertical sizes are for TikTok, Shorts and Reels.</p>",
-    helpLook: "<p><b>Glow</b> lets light from the screen fall onto the backdrop and pulse with the bass.</p><p><b>See-through</b> needs Allow transparency ticked in the Game Capture source in OBS.</p>",
-    helpTouch: "<p>Shows viewers where your fingers touch the phone. The heatmap collects the touches of the last minutes.</p>",
-    helpReplay: "<p>The replay shows the last seconds again in slow motion. It stays smooth because the missing frames are calculated.</p><p>Clips are saved to Videos › Hypercast in the phone's original quality.</p>",
-    helpPrivacy: "<p>The automatic shield needs about half a second. Before you type a password, hide the screen with Ctrl+Shift+F9.</p>",
-    helpChat: "<p>Viewers type a field such as <b>b3</b> to tap it, <b>hold b3</b> to press it longer, or <b>up</b>, <b>down</b>, <b>left</b> and <b>right</b> to swipe. Nothing else works, so chat can't type or leave the app.</p><p>Chat pauses when another app opens. Don't use it in apps with purchases.</p>",
-    helpObs: "<p>Needs OBS 28 or newer with its WebSocket server on: Tools › WebSocket Server Settings.</p><p>Hypercast adds a Game Capture source with sound and fits it to the canvas. During a replay OBS can show another scene and returns afterwards.</p>",
-    helpDock: "<p>Puts this panel inside OBS: Docks › Custom Browser Docks, name it Hypercast and paste this address.</p><p>The address only works on this PC and contains a secret key. Don't show it on stream.</p>",
-    helpDevices: "<p>The <b>webcam</b> sends the stage to OBS's virtual camera driver, so Discord, Zoom or Teams can show it. OBS must be installed, its own virtual camera must be off.</p><p><b>Controllers</b> that work with Xbox games on Windows appear on the phone as an Xbox 360 controller.</p>",
-    helpWifi: "<p>Prepares the phone while it is still on the cable, then you can unplug it. Over Wi-Fi the picture arrives later and with less quality.</p><p>The phone keeps listening for this PC on your network until you switch back or restart it.</p>"
-  },
-  de: {
-    tabs: ["Bild", "Bühne", "Effekte", "Replay", "Privat", "Chat", "Extras"], tabIcons: ["picture", "stage", "effects", "replay", "privacy", "chat", "extras"],
-    help: "Hilfe", langCode: "EN", langName: "English", copy: "Adresse kopieren",
-    mSrc: "Bilder pro Sekunde vom Handy", mOut: "Bilder pro Sekunde, die Hypercast zeigt", mDelayTotal: "Etwa so lange vom Handybildschirm bis zur Ausgabe", mDelay: "Zeit, die Hypercast selbst braucht", mGpu: "Grafikkarten-Zeit pro Bild",
-    btnReplay: "Replay", btnReplayStop: "Beenden", btnClip: "Clip speichern", btnHide: "Ausblenden", btnUnhide: "Einblenden",
-    hkReplay: "Strg+Umschalt+F11", hkClip: "Strg+Umschalt+F10", hkHide: "Strg+Umschalt+F9",
-    back: "Zurück", home: "Start", apps: "Letzte Apps", screenOff: "Handybildschirm aus", screenOn: "Handybildschirm an", reconnect: "Nochmal versuchen", stepHelp: "Mehr Hilfe",
-    usb: "Per Kabel verbunden", wifiLink: "Per WLAN verbunden", profileFor: "Eigene Einstellungen für", battery: "Akku",
-    reduced: "Gedrosselt, damit es flüssig bleibt:", rUpscaler: "KI-Stufe", rTargetFps: "60 fps", rFrameGen: "keine Bildgenerierung",
-    hSharp: "Schärfe", hMotion: "Flüssigkeit", hCanvas: "Leinwand", hLook: "Aussehen", hWindow: "Ausgabefenster", hTouch: "Berührungen",
-    hReplay: "Sofort-Replay", hPrivacy: "Automatischer Schutz", hControl: "Steuerung", hChat: "Chat spielt", hObs: "OBS", hDock: "Bedienfeld in OBS",
-    hDevices: "Webcam und Controller", hWifi: "Ohne Kabel", hUpdates: "Updates",
-    upscaler: "Hochskalieren", upPlain: "Einfach", upFsr: "FSR 1", upAi: "KI", aiLevel: "KI-Stufe", upAiS: "Schnell", upAiM: "Mittel", upAiL: "Beste",
-    sharpness: "Nachschärfen", frameGen: "Bildgenerierung", fgOff: "Aus", fgSmooth: "Flüssig", fgInstant: "Sofort",
-    targetFps: "Ziel-Bildrate", autoPerf: "Einstellungen senken, wenn die Grafikkarte nicht hinterherkommt",
-    phoneSide: "Handy", phoneRes: "Handy sendet", resNative: "Volle Größe", phoneFps: "Handy-Bildrate", bitrate: "Videoqualität",
-    colour: "Farbe", vibrance: "Lebendigkeit", contrast: "Kontrast", brightness: "Helligkeit",
-    cv1440: "1440p", cv1080: "1080p", cv4k: "4K", cvPhone: "Handyform", cvV1080: "Hochkant", cvV1440: "Hochkant 1440",
-    frame: "Handyrahmen", frNone: "Keiner", frRound: "Rund", frPhone: "Handy", fr3d: "3D",
-    backdrop: "Hintergrund", bgBlur: "Unschärfe", bgAurora: "Polarlicht", bgSynth: "Synthwave", bgBlack: "Schwarz", bgClear: "Durchsichtig", bgColour: "Farbe", bgPick: "Hintergrundfarbe",
-    zoom: "Handygröße", glow: "Leuchten", hud: "Bildrate und Verzögerung im Stream zeigen", onTop: "Ausgabefenster immer im Vordergrund", btnOutput: "Zeigen", btnFull: "Vollbild",
-    fxOff: "Aus", fxRipple: "Wellen", fxComet: "Kometen", fxSpark: "Funken", heatmap: "Heatmap der Berührungen",
-    filter: "Filter", fNone: "Keiner", fCrt: "Röhre", fGb: "Handheld", fVhs: "VHS", fComic: "Comic", fAscii: "ASCII", fThermal: "Wärme",
-    replayLen: "Länge", replaySpeed: "Tempo", replayPip: "Live-Bild in der Ecke", clips: "Clips", clipLen: "Clip-Länge", autoClip: "Bei lauten Momenten einen Clip speichern",
-    btnShot: "Screenshot", btnFolder: "Clip-Ordner",
-    shieldAuto: "Ausblenden, wenn Tastatur, Sperrbildschirm oder Benachrichtigungen aufgehen", dnd: "Bitte nicht stören, solange verbunden", control: "Handy mit Maus und Tastatur steuern",
-    chatChannel: "Twitch-Kanal", chatMode: "Modus", chatQueue: "Wer zuerst kommt", chatVote: "Abstimmung", chatSeconds: "Abstimmzeit", chatSwipe: "Wischen erlauben", chatStart: "Chat spielt starten", chatStop: "Chat spielt beenden",
-    obsAdd: "Hypercast in die aktuelle Szene einfügen", obsScene: "Szene während eines Replays", obsNone: "Nicht umschalten", obsPass: "OBS-Passwort, nur falls du eins gesetzt hast", obsPassSet: "Gespeichert",
-    vcam: "Virtuelle Webcam", vcamBusy: "Die virtuelle Kamera von OBS läuft schon. Beende sie zuerst in OBS.", vcamOn: "In Discord, Zoom oder Teams OBS Virtual Camera auswählen.",
-    gamepad: "Controller ans Handy weitergeben", padNone: "Kein Controller verbunden", padSome: "Controller verbunden",
-    wifiStart: "Ohne Kabel weitermachen", wifiEnd: "Zurück zum Kabel", updateCheck: "Nach neuen Versionen suchen", updateTo: "Update auf",
-    obsTitle: "Hypercast in OBS zeigen", keysTitle: "Tastenkürzel", sound: "Ton", volume: "Lautstärke am PC", audioBuffer: "Ton-Puffer",
-    audioOn: "Handyton am PC abspielen", btnReset: "Einstellungen zurücksetzen", btnReconnect: "Handy neu verbinden", btnShow: "Zeigen",
-    obs: ["Am schnellsten: <b>Extras › Hypercast in die aktuelle Szene einfügen</b>", "Von Hand: Quellen › + › <b>Spielaufnahme</b>, Modus <b>Bestimmtes Fenster erfassen</b>, Fenster <b>[Hypercast.exe]: Hypercast Output</b>",
-          "<b>Audio erfassen</b> ankreuzen, damit der Handyton mitkommt", "Das Ausgabefenster darf klein, verdeckt oder minimiert sein. OBS bekommt trotzdem das volle Bild."],
-    keys: [["Strg+Umschalt+F9", "Bild aus- oder einblenden"], ["Strg+Umschalt+F10", "Clip speichern"], ["Strg+Umschalt+F11", "Replay"], ["Strg+Umschalt+F8", "Screenshot"],
-           ["F11", "Vollbild, im Ausgabefenster"], ["Rechtsklick", "Zurück"], ["Mittelklick", "Startbildschirm"]],
-    hotkeyWarn: "Ein anderes Programm belegt schon einige dieser Kürzel.",
-    st: { starting: "Wird vorbereitet", nophone: "Android-Handy anschließen", nodebug: "USB-Debugging ist aus", unauthorized: "Zugriff am Handy erlauben",
-          offline: "Das Handy antwortet nicht", connecting: "Verbinde", live: "Verbunden", failed: "Start fehlgeschlagen" },
-    sub: { nophone: "Nimm ein USB-Kabel, das Daten überträgt.", nodebug: "Windows sieht das Handy, aber es erlaubt noch keine Spiegelung.",
-           unauthorized: "Entsperre es, kreuze Von diesem Computer immer zulassen an und tippe auf Zulassen.", offline: "Zieh das Kabel ab und steck es wieder ein.", connecting: "Die Spiegelung startet auf dem Handy." },
-    steps: { about: "<b>Einstellungen › Über das Telefon</b> öffnen", build: "Siebenmal auf <b>Build-Nummer</b> tippen", dev: "<b>{dev}</b> öffnen und <b>USB-Debugging</b> einschalten", allow: "Die Frage auf dem Handy bestätigen" },
-    dev: { honor: "Einstellungen › System & Updates › Entwickleroptionen", samsung: "Einstellungen › Entwickleroptionen", xiaomi: "Einstellungen › Weitere Einstellungen › Entwickleroptionen", other: "Einstellungen › System › Entwickleroptionen" },
-    buildName: { samsung: "Softwareinformationen › Buildnummer", xiaomi: "OS-Version" },
-    toast: { "clip-saving": "Clip wird gespeichert", "clip-saved": "Clip gespeichert", "clip-failed": "Noch kein Clip. Das Handy muss erst ein paar Sekunden verbunden sein.", "shot-saved": "Screenshot gespeichert",
-             "profile-on": "Diese App hat jetzt eigene Einstellungen", "profile-off": "Diese App nutzt wieder die normalen Einstellungen",
-             "wifi-starting": "Wechsle auf WLAN", "wifi-ready": "Fertig. Du kannst das Kabel jetzt abziehen.", "wifi-off": "Schalte zuerst das WLAN am Handy ein.", "wifi-failed": "Das Handy war über WLAN nicht erreichbar.",
-             "wifi-nophone": "Schließ das Handy zuerst per Kabel an.", "wifi-ending": "Wechsle zurück aufs Kabel", "wifi-ended": "WLAN-Debugging ist wieder aus.",
-             "obs-added": "Hypercast ist jetzt in deiner OBS-Szene", "obs-fitted": "Hypercast war schon in der Szene und wurde neu eingepasst", "obs-offline": "OBS läuft nicht oder sein WebSocket-Server ist aus (Werkzeuge › WebSocket-Servereinstellungen).",
-             "obs-password": "OBS will ein Passwort. Trag es unter Extras ein.", "obs-failed": "OBS hat die Anfrage abgelehnt.", "dock-copied": "Adresse kopiert",
-             "update-loading": "Update wird geladen", "update-download": "Das Update konnte nicht geladen werden.", "update-signature": "Das Update war nicht von Hypercast signiert und wurde gelöscht.", "update-start": "Der Installer konnte nicht starten." },
-    lang: "English", about: "Baut auf scrcpy (Apache 2.0), AMD FSR 1 und Anime4K (MIT) auf. Die Lizenzen liegen im Ordner licenses.",
-    helpLabel: "Erklärung",
-    helpSharp: "<p>Greift nur, wenn das Handybild kleiner ist als sein Platz auf der Bühne, etwa auf einer 4K-Leinwand oder wenn das Handy verkleinert sendet.</p><p><b>FSR 1</b> schärft Kanten schnell. Die <b>KI</b>-Stufen sind auf gezeichnete Grafik trainiert und passen zu Spielen und Anime; die besseren brauchen mehr Grafikleistung.</p>",
-    helpMotion: "<p><b>Flüssig</b> berechnet die Zwischenbilder, zum Beispiel von 30 auf 60 fps. Das Bild kommt dafür ein halbes Handybild später an, bei 30 fps sind das 17 ms.</p><p><b>Sofort</b> sagt die nächsten Bilder voraus, statt auf sie zu warten. Keine zusätzliche Verzögerung, an bewegten Kanten etwas ungenauer.</p><p>Kommt die Grafikkarte nicht hinterher, senkt Hypercast erst die KI-Stufe, dann die Bildrate, dann schaltet es die Bildgenerierung aus, und geht wieder hoch, sobald Luft ist.</p>",
-    helpPhone: "<p>Kleinere Größen halten das Handy kühler und sparen ein paar Millisekunden. Hypercast skaliert das Bild wieder hoch.</p><p>Änderungen hier verbinden das Handy kurz neu.</p>",
-    helpCanvas: "<p>Die Bildgröße, die OBS bekommt, egal wie groß das Ausgabefenster ist. Die Hochkant-Größen sind für TikTok, Shorts und Reels.</p>",
-    helpLook: "<p><b>Leuchten</b> lässt Licht vom Bildschirm auf den Hintergrund fallen, im Takt des Basses.</p><p><b>Durchsichtig</b> braucht in OBS bei der Spielaufnahme ein Häkchen bei Transparenz zulassen.</p>",
-    helpTouch: "<p>Zeigt den Zuschauern, wo deine Finger das Handy berühren. Die Heatmap sammelt die Berührungen der letzten Minuten.</p>",
-    helpReplay: "<p>Das Replay zeigt die letzten Sekunden noch einmal in Zeitlupe. Sie bleibt flüssig, weil die fehlenden Bilder berechnet werden.</p><p>Clips landen in Videos › Hypercast, in der Originalqualität vom Handy.</p>",
-    helpPrivacy: "<p>Der automatische Schutz braucht etwa eine halbe Sekunde. Blende das Bild mit Strg+Umschalt+F9 aus, bevor du ein Passwort tippst.</p>",
-    helpChat: "<p>Zuschauer schreiben ein Feld wie <b>b3</b>, um es anzutippen, <b>hold b3</b> zum längeren Drücken oder <b>up</b>, <b>down</b>, <b>left</b> und <b>right</b> zum Wischen. Mehr geht nicht, der Chat kann also nichts tippen und die App nicht verlassen.</p><p>Der Chat pausiert, sobald eine andere App aufgeht. Nicht in Apps mit Käufen verwenden.</p>",
-    helpObs: "<p>Braucht OBS 28 oder neuer mit eingeschaltetem WebSocket-Server: Werkzeuge › WebSocket-Servereinstellungen.</p><p>Hypercast legt eine Spielaufnahme mit Ton an und passt sie in die Leinwand ein. Während eines Replays kann OBS eine andere Szene zeigen und danach zurückwechseln.</p>",
-    helpDock: "<p>Holt dieses Bedienfeld in OBS: Docks › Benutzerdefinierte Browser-Docks, Name Hypercast, diese Adresse einfügen.</p><p>Die Adresse funktioniert nur auf diesem PC und enthält einen geheimen Schlüssel. Zeig sie nicht im Stream.</p>",
-    helpDevices: "<p>Die <b>Webcam</b> schickt die Bühne an den Kameratreiber von OBS, damit Discord, Zoom oder Teams sie zeigen können. OBS muss installiert sein, seine eigene virtuelle Kamera muss aus sein.</p><p><b>Controller</b>, die unter Windows mit Xbox-Spielen funktionieren, erscheinen auf dem Handy als Xbox-360-Controller.</p>",
-    helpWifi: "<p>Bereitet das Handy vor, solange es noch am Kabel hängt, danach kannst du es abziehen. Über WLAN kommt das Bild später und in geringerer Qualität an.</p><p>Das Handy wartet in deinem Netz auf diesen PC, bis du zurückschaltest oder es neu startest.</p>"
-  }
-};
+const T = {};
+/*LANGS*/
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const view = window.chrome && window.chrome.webview;
@@ -542,28 +473,58 @@ const post = (...a) => {
   if (view) view.postMessage(m);
   else if (remote) fetch("/cmd" + location.search, { method: "POST", body: m });
 };
+const LANGS = [["de", "Deutsch"], ["en", "English"], ["es", "Español"], ["fr", "Français"], ["pt", "Português (Brasil)"], ["tr", "Türkçe"]];
+const TAB_ICONS = ["picture", "stage", "effects", "replay", "privacy", "chat", "extras"];
+const KEYS = [["keyHide", "kHide"], ["keyClip", "kClip"], ["keyReplay", "kReplay"], ["keyShot", "kShot"], ["keyRecord", "kRecord"]];
+const KEYN = { 19: "Pause", 32: "Space", 33: "PgUp", 34: "PgDn", 35: "End", 36: "Home", 37: "←", 38: "↑", 39: "→", 40: "↓", 45: "Ins", 46: "Del",
+               106: "Num *", 107: "Num +", 109: "Num -", 110: "Num ,", 111: "Num /", 145: "ScrLk", 186: ";", 187: "=", 188: ",", 189: "-", 190: ".", 191: "/", 192: "`", 219: "[", 220: "\\", 221: "]", 222: "'" };
+// Messages that also become a Windows notification while the panel is in the background.
+const NOTIFY = ["clip-saved", "clip-failed", "record-saved", "record-failed", "shot-saved", "report-saved", "pair-ready", "pair-failed", "wifi-ready", "wifi-failed"];
 const openHelp = new Set();
-let screenOff = false, aiLevel = 3;
-let S = null, L = T.en, tab = 0, lastToast = 0, toastTimer = 0, busy = null, shown = "", sceneKey = "";
+let screenOff = false, aiLevel = 3, curLang = "", menuOpen = false, updateOpen = false, capture = null, notified = "";
+let S = null, L = {}, tab = 0, lastToast = 0, toastTimer = 0, busy = null, shown = "", sceneKey = "", phonesKey = "", keysShown = "";
 const HELP = 7;
 
 function lang() {
   const pick = S && S.settings.lang ? S.settings.lang : S && S.uiLang ? S.uiLang : (navigator.language || "en").slice(0, 2);
   return T[pick] ? pick : "en";
 }
+// A language without some text falls back to English for it.
+function merged(code) {
+  const b = T.en, o = T[code] || {}, r = { ...b, ...o };
+  for (const k of ["st", "sub", "steps", "dev", "buildName", "toast"]) r[k] = { ...b[k], ...(o[k] || {}) };
+  return r;
+}
 function t(k) { return L[k] ?? k; }
+// Own tooltips: they come at once instead of after a second, and look like the rest of the panel.
+function tip(el, text) { if (!el) return; el.dataset.tip = text; el.setAttribute("aria-label", text); }
+
+function keyName(v) {
+  if (!v) return L.keyOff;
+  const m = v >> 8, k = v & 255, p = [];
+  if (m & 2) p.push(L.kCtrl);
+  if (m & 1) p.push("Alt");
+  if (m & 4) p.push(L.kShift);
+  if (m & 8) p.push("Win");
+  p.push(k >= 112 && k <= 135 ? "F" + (k - 111) : (k >= 48 && k <= 57) || (k >= 65 && k <= 90) ? String.fromCharCode(k) : k >= 96 && k <= 105 ? "Num " + (k - 96) : KEYN[k] || "#" + k);
+  return p.join("+");
+}
+const clock = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 
 function build() {
-  L = T[lang()];
+  curLang = lang();
+  L = merged(curLang);
+  document.documentElement.lang = curLang === "pt" ? "pt-BR" : curLang;
   $$("i[data-i]").forEach(e => { e.outerHTML = ico(e.dataset.i); });
-  $("#langCode").textContent = L.langCode;
-  $("#lang").title = L.langName;
-  $("#helpBtn").title = L.help;
-  $("#helpBtn").setAttribute("aria-label", L.help);
+  $("#langCode").textContent = curLang.toUpperCase();
+  tip($("#lang"), L.language);
+  tip($("#helpBtn"), L.help);
+  $("#langMenu").innerHTML = LANGS.map(([c, n]) => `<button role="menuitemradio" aria-checked="${c === curLang}" data-lang="${c}" class="${c === curLang ? "sel" : ""}"><span>${n}</span></button>`).join("");
+  $("#wLang").innerHTML = LANGS.map(([c, n]) => `<button role="radio" aria-checked="${c === curLang}" data-lang="${c}" data-tip="${n}" class="${c === curLang ? "sel" : ""}">${c.toUpperCase()}</button>`).join("");
   $("#nav").innerHTML = "";
   L.tabs.forEach((name, i) => {
     const b = document.createElement("button");
-    b.innerHTML = ico(L.tabIcons[i]) + `<span>${name}</span>`;
+    b.innerHTML = ico(TAB_ICONS[i]) + `<span>${name}</span>`;
     b.className = i === tab ? "sel" : "";
     b.onclick = () => { tab = i; build(); render(); };
     $("#nav").append(b);
@@ -577,7 +538,7 @@ function build() {
     seg.innerHTML = "";
     opts.forEach((v, i) => {
       const b = document.createElement("button");
-      const label = L[names[i]] ?? (lang() === "en" ? names[i].replace(",", ".") : names[i]);
+      const label = L[names[i]] ?? (curLang === "en" ? names[i].replace(",", ".") : names[i]);
       b.innerHTML = (pics ? `<svg viewBox="0 0 28 20" aria-hidden="true">${PIC[pics[i]]}</svg>` : "") + `<span>${label}</span>`;
       b.dataset.v = v;
       b.setAttribute("role", "radio");
@@ -620,30 +581,50 @@ function build() {
     text.innerHTML = L[key];
     h.after(text);
   });
-  const name = (b, icon, label, hk) => { b.innerHTML = ico(icon) + `<span>${label}</span>`; if (hk) b.title = hk; };
-  name($("#replayBtn"), "replay", L.btnReplay, L.hkReplay);
-  name($("#clipBtn"), "scissors", L.btnClip, L.hkClip);
-  name($("#hideBtn"), "eyeoff", L.btnHide, L.hkHide);
-  $("#mSrc").title = L.mSrc; $("#mOut").title = L.mOut; $("#mGpu").title = L.mGpu;
-  $("#sceneRefresh").title = $("#sceneRefresh").ariaLabel = L.obsScene;
-  $("#dockCopy").title = $("#dockCopy").ariaLabel = L.copy;
+  tip($("#mSrc"), L.mSrc); tip($("#mOut"), L.mOut); tip($("#mGpu"), L.mGpu);
+  tip($("#sceneRefresh"), L.obsScene);
+  tip($("#dockCopy"), L.copy);
+  tip($("#crashClose"), L.updLater);
+  tip($("#recBtn"), L.recTip);
+  $("#pairAddr").placeholder = L.pairAddr;
+  $("#pairCode").placeholder = L.pairCode;
   $("#obsSteps").innerHTML = L.obs.map(x => `<li>${x}</li>`).join("");
-  $("#keys").innerHTML = L.keys.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join("");
-  shown = ""; sceneKey = "";
+  shown = ""; sceneKey = ""; phonesKey = ""; keysShown = "";
 }
 
 function set(key, value) {
-  if (S) S.settings[key] = typeof S.settings[key] === "boolean" ? value === "1" : isNaN(+value) || key === "obsReplayScene" || key === "chatChannel" ? value : +value;
+  if (S) S.settings[key] = typeof S.settings[key] === "boolean" ? value === "1" : isNaN(+value) || value === "" || ["obsReplayScene", "chatChannel", "lang", "phoneSerial"].includes(key) ? value : +value;
   post("set", key, value);
   render();
 }
 
 function fill(r) { r.style.setProperty("--p", (r.value - r.min) / (r.max - r.min) * 100 + "%"); }
 
+// The shortcuts can be changed: click one, press the new keys.
+function renderKeys() {
+  const s = S.settings, fails = (S.keyFails || "").split(",");
+  const k = KEYS.map(([key]) => s[key]).join() + S.keyFails + capture + curLang;
+  if (k === keysShown) return;
+  keysShown = k;
+  $("#keys").innerHTML = KEYS.map(([key, label]) =>
+    `<button class="kbd${capture === key ? " capture" : ""}${fails.includes(key) ? " warn" : ""}" data-key-for="${key}">${capture === key ? L.keyPress : keyName(s[key])}</button><span>${L[label]}</span>`).join("")
+    + L.keysFixed.map(([a, b]) => `<kbd>${a}</kbd><span>${b}</span>`).join("");
+  $$("[data-key-for]").forEach(b => b.onclick = () => { capture = b.dataset.keyFor; post("keycapture", 1); renderKeys(); });
+}
+function endCapture(value) {
+  if (value !== undefined) {
+    KEYS.forEach(([k]) => { if (value && k !== capture && S.settings[k] === value) set(k, "0"); });   // one action per shortcut
+    set(capture, String(value));
+  }
+  capture = null;
+  post("keycapture", 0);
+  render();
+}
+
 function render() {
   if (!S) return;
-  const s = S.settings, p = S.phone, st = S.stats, de = lang() === "de";
-  const num = (v, d = 0) => v.toFixed(d).replace(".", de ? "," : ".");
+  const s = S.settings, p = S.phone, st = S.stats, comma = curLang !== "en";
+  const num = (v, d = 0) => v.toFixed(d).replace(".", comma ? "," : ".");
   $$(".seg[data-key]").forEach(seg => seg.querySelectorAll("button").forEach(b => {
     const on = Math.abs(+b.dataset.v - s[seg.dataset.key]) < 1e-3;
     b.classList.toggle("sel", on);
@@ -670,50 +651,86 @@ function render() {
   $("#chatBtn").innerHTML = ico("chat") + `<span>${S.chatOn ? L.chatStop : L.chatStart}</span>`;
   $("#chatStatus").textContent = S.chat;
 
+  // header: recording light, update
+  const rec = S.recording > 0;
+  $("#rec").hidden = !rec;
+  $("#rec").textContent = "REC " + clock(S.recording);
+  $("#recBtn").innerHTML = ico(rec ? "stop" : "record") + `<span>${rec ? L.btnRecordStop + " " + clock(S.recording) : L.btnRecord}</span>`;
+  $("#updateBtn").hidden = !S.update;
+  if (S.update) $("#updateBtn").textContent = `${L.updateTo} ${S.update}`;
+  const loading = S.progress >= 0;
+  $("#updateBox").hidden = !S.update || !(updateOpen || loading) || S.dock;
+  if (S.update) {
+    $("#updTitle").textContent = L.updNew.replace("{v}", S.update);
+    $("#updNotes").textContent = (S.notes || "").replace(/\r/g, "").replace(/^#+\s*/gm, "").replace(/\*\*|__|`/g, "").replace(/^\s*[-*]\s+/gm, "• ").trim();
+    $("#updBar").hidden = !loading;
+    $("#updBar span").style.width = Math.round(Math.max(0, S.progress) * 100) + "%";
+    $("#updInstall").disabled = loading;
+    $("#updInstall span").textContent = loading ? L.updLoading.replace("{p}", Math.round(S.progress * 100)) : L.updInstall;
+    if (S.update !== notified) {
+      notified = S.update;
+      if (view && !document.hasFocus()) post("notify", L.toast["update-ready"].replace("{v}", S.update));
+    }
+  }
+  $("#crashNotice").hidden = !S.crash || S.dock;
+  $("#checkBtn span").textContent = S.checking ? L.checking : L.btnCheck;
+  $("#checkBtn").disabled = S.checking;
+
   // tally: red means the viewers see something other than the phone
   $("#replayBtn").innerHTML = ico(st.replaying ? "stop" : "replay") + `<span>${st.replaying ? L.btnReplayStop : L.btnReplay}</span>`;
   $("#replayBtn").classList.toggle("on-air", st.replaying);
   $("#hideBtn").innerHTML = ico(S.panic ? "eye" : "eyeoff") + `<span>${S.panic ? L.btnUnhide : L.btnHide}</span>`;
   $("#hideBtn").classList.toggle("on-air", S.panic);
+  tip($("#replayBtn"), keyName(s.keyReplay));
+  tip($("#clipBtn"), keyName(s.keyClip));
+  tip($("#hideBtn"), keyName(s.keyHide));
+  $("#clipBtn").innerHTML = ico("scissors") + `<span>${L.btnClip}</span>`;
   $("#panicFrame").classList.toggle("show", S.panic || st.hidden);
-  $("#hotkeyWarn").textContent = S.hotkeys ? "" : L.hotkeyWarn;
+  renderKeys();
+  $("#hotkeyWarn").textContent = S.keyFails ? L.hotkeyWarn : "";
   $("#about").innerHTML = `Hypercast ${S.version}, ${S.gpu}<br>${L.about}`;
-  $("#updateBtn").hidden = !S.update;
-  if (S.update) $("#updateBtn").textContent = `${L.updateTo} ${S.update}`;
+
+  // welcome page, once
+  $("#welcome").hidden = !!s.welcomed || S.dock;
+  if (!s.welcomed) $("#w3").innerHTML = L.w3.replace("{key}", keyName(s.keyHide));
 
   // phone
   const live = p.state === "live", bad = p.state === "failed" || p.state === "offline";
   $("#dot").className = "led" + (live ? " live" : bad ? " bad" : "");
   $("#title").textContent = live ? p.name : L.st[p.state];
   $("#link").innerHTML = live ? ico(p.link === "wifi" ? "wifi" : "usb") : "";
-  $("#link").title = p.link === "wifi" ? L.wifiLink : L.usb;
-  let sub = live ? [S.battery >= 0 ? `${L.battery} ${S.battery} %, ${num(S.temp)} °C` : ""].filter(Boolean).join(" · ") : (L.sub[p.state] || "");
-  if (p.state === "nodebug" && p.name) sub = p.name + ". " + sub;
+  tip($("#link"), p.link === "wifi" ? L.wifiLink : L.usb);
+  let sub = live ? (S.battery >= 0 ? `${L.battery} ${S.battery} %, ${num(S.temp)} °C` : "") : (L.sub[p.state] || "");
+  if ((p.state === "nodebug" || p.state === "nodriver") && p.name) sub = p.name + ". " + sub;
   if (p.state === "failed") sub = p.problem;
   $("#subtitle").textContent = sub;
-  const key = p.state + p.name + lang();
+  const key = p.state + p.name + p.driver + curLang;
   if (key !== shown) {
     shown = key;
     const brand = /honor|huawei/i.test(p.name) ? "honor" : /samsung|galaxy|sm-/i.test(p.name) ? "samsung" : /xiaomi|redmi|poco/i.test(p.name) ? "xiaomi" : "other";
-    const steps = p.state === "nodebug" || p.state === "nophone"
-      ? [L.steps.about, L.steps.build.replace(de ? "Build-Nummer" : "Build number", (L.buildName && L.buildName[brand]) || (de ? "Build-Nummer" : "Build number")), L.steps.dev.replace("{dev}", L.dev[brand]), L.steps.allow] : [];
+    const steps = p.state === "nodriver" ? [p.driver === "samsung" ? L.steps.driverSamsung : L.steps.driverOther, L.steps.replug]
+      : p.state === "nodebug" || p.state === "nophone"
+      ? [L.steps.about, L.steps.build.replace("{build}", L.buildName[brand] || L.buildDefault), L.steps.dev.replace("{dev}", L.dev[brand]), L.steps.allow] : [];
     $("#steps").innerHTML = steps.map(x => `<li>${x}</li>`).join("");
-    const btn = (icon, label, ...cmd) => `<button class="icon" title="${label}" aria-label="${label}" data-cmd2="${cmd.join("\t")}">${ico(icon)}</button>`;
+    const btn = (icon, label, ...cmd) => `<button class="icon" data-tip="${label}" aria-label="${label}" data-cmd2="${cmd.join("\t")}">${ico(icon)}</button>`;
     $("#device").innerHTML = live
       ? btn("back", L.back, "key", 4) + btn("home", L.home, "key", 3) + btn("recents", L.apps, "key", 187) +
         `<button class="icon" id="screenBtn">${ico("power")}</button><span class="gap"></span>`
       : p.state === "failed" ? `<button data-cmd2="reconnect">${ico("reset")}<span>${L.reconnect}</span></button>`
+      : p.state === "nodriver" ? `<button data-cmd2="driver">${ico("download")}<span>${L.driverGet}</span></button>`
       : steps.length ? `<button data-cmd2="help">${ico("help")}<span>${L.stepHelp}</span></button>` : "";
     $$("[data-cmd2]").forEach(b => b.onclick = () => post(...b.dataset.cmd2.split("\t")));
     const sb = $("#screenBtn");
     if (sb) sb.onclick = () => { screenOff = !screenOff; post("screen", screenOff ? 0 : 1); };
   }
   const sb = $("#screenBtn");
-  if (sb) { sb.title = sb.ariaLabel = screenOff ? L.screenOn : L.screenOff; sb.classList.toggle("on", screenOff); }
-  const app = p.app ? p.app.split(".").pop().replace(/^./, c => c.toUpperCase()) : "";
+  if (sb) { tip(sb, screenOff ? L.screenOn : L.screenOff); sb.classList.toggle("on", screenOff); }
+  // apps are named as the phone shows them; the package name only when the phone didn't say
+  const app = p.appName || (p.app ? p.app.split(".").pop().replace(/^./, c => c.toUpperCase()) : "");
   $("#profileRow").hidden = !live || !app;
-  $("#profileText").innerHTML = `${L.profileFor} <b>${app}</b>`;
-  $("#profileRow").title = p.app;
+  $("#profileText").innerHTML = `${L.profileFor} <b></b>`;
+  $("#profileText b").textContent = app;
+  tip($("#profileRow"), p.app);
   $("#profileRow").classList.toggle("on", S.profile);
   $("#profileRow").setAttribute("aria-checked", S.profile);
 
@@ -722,14 +739,30 @@ function render() {
   $("#sOut").textContent = st.output ? num(st.output) : "–";
   const total = st.total > 0;
   $("#sDelay").textContent = total ? "~" + num(st.total) : st.delay ? num(st.delay, 1) : "–";
-  $("#mDelay").title = total ? L.mDelayTotal : L.mDelay;
+  tip($("#mDelay"), total ? L.mDelayTotal : L.mDelay);
   $("#sGpu").textContent = st.gpu ? num(st.gpu, 1) : "–";
   $("#perfNotice").hidden = !st.reduced;
   $("#perfText").textContent = st.reduced ? L.reduced + " " + st.reduced.split(",").map(r => L["r" + r[0].toUpperCase() + r.slice(1)] || r).join(", ") : "";
 
+  // picture: which phone, video format
+  const phones = S.phones || [];
+  const pk = JSON.stringify(phones) + s.phoneSerial + curLang;
+  if (pk !== phonesKey) {
+    phonesKey = pk;
+    const esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+    $("#phoneSelect").innerHTML = `<option value="">${L.phoneAuto}</option>` +
+      phones.map(x => `<option value="${esc(x.serial)}">${esc(x.name)}${x.wifi ? " (" + L.viaWifi + ")" : ""}</option>`).join("");
+    $("#phoneSelect").value = phones.some(x => x.serial === s.phoneSerial) ? s.phoneSerial : "";
+  }
+  $("#pickRow").style.display = phones.length > 1 ? "" : "none";
+  const h265 = $("#codecSeg button[data-v='1']");
+  if (h265) h265.disabled = !S.hevc;
+  $("#codecHint").textContent = S.hevc ? "" : L.codecNoHevc;
+  $("#bufferHint").textContent = S.buffer > 0 ? L.bufferUse.replace("{mb}", Math.round(S.buffer)) : "";
+
   // extras
   const scenes = S.obsScenes || [];
-  const k = scenes.join("|") + s.obsReplayScene + lang();
+  const k = scenes.join("|") + s.obsReplayScene + curLang;
   if (k !== sceneKey) {
     sceneKey = k;
     const all = scenes.includes(s.obsReplayScene) || !s.obsReplayScene ? scenes : [s.obsReplayScene, ...scenes];
@@ -741,20 +774,24 @@ function render() {
   $("#dockBlock").style.display = S.dock ? "none" : "";
   $("#vcamState").textContent = st.vcam === "busy" ? L.vcamBusy : st.vcam === "on" ? L.vcamOn : "";
   $("#vcamState").className = st.vcam === "busy" ? "warn" : "";
+  $("#vcamSizeRow").style.display = s.vcam ? "" : "none";
   $("#padState").textContent = S.gamepads ? `${S.gamepads} ${L.padSome}` : L.padNone;
   const wifi = p.link === "wifi" || !!s.wifiAddr;
   $("#wifiBtn").querySelector("span").textContent = wifi ? L.wifiEnd : L.wifiStart;
   $("#wifiBtn").disabled = S.busy;
+  $("#pairBtn").disabled = S.busy;
 
   if (S.toast.id !== lastToast) {
     const first = lastToast === 0;
     lastToast = S.toast.id;
     if (!first && S.toast.text) {
-      $("#toastText").textContent = L.toast[S.toast.text] || S.toast.text;
+      const text = L.toast[S.toast.text] || S.toast.text;
+      $("#toastText").textContent = text;
       $("#toastBtn").style.display = S.toast.file && S.toast.text.endsWith("saved") ? "" : "none";
       $("#toast").classList.add("show");
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => $("#toast").classList.remove("show"), 5000);
+      if (view && NOTIFY.includes(S.toast.text) && !document.hasFocus()) post("notify", text);
     }
   }
 }
@@ -762,11 +799,40 @@ function render() {
 function receive(state) {
   const first = !S;
   S = state;
-  if (first || L !== T[lang()]) build();
+  if (first || curLang !== lang()) build();
   render();
 }
 
+// tooltips
+const tipBox = document.createElement("div");
+tipBox.className = "tip";
+tipBox.setAttribute("role", "tooltip");
+document.body.append(tipBox);
+let tipTimer = 0, tipFor = null;
+const hideTip = () => { clearTimeout(tipTimer); tipBox.classList.remove("show"); };
+document.addEventListener("mouseover", e => {
+  const el = e.target.closest("[data-tip]");
+  if (el === tipFor) return;
+  tipFor = el;
+  hideTip();
+  if (!el || !el.dataset.tip) return;
+  tipTimer = setTimeout(() => {
+    if (!el.isConnected) return;
+    tipBox.textContent = el.dataset.tip;
+    const r = el.getBoundingClientRect(), w = tipBox.offsetWidth, h = tipBox.offsetHeight;
+    tipBox.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+    tipBox.style.top = (r.bottom + 6 + h > innerHeight - 4 ? r.top - h - 6 : r.bottom + 6) + "px";
+    tipBox.classList.add("show");
+  }, 200);
+});
+document.addEventListener("mousedown", hideTip);
+document.addEventListener("scroll", hideTip, true);
+
 document.addEventListener("click", e => {
+  if (capture && !e.target.closest("[data-key-for]")) endCapture();
+  const lb = e.target.closest("[data-lang]");
+  if (lb) { menuOpen = false; $("#langMenu").hidden = true; set("lang", lb.dataset.lang); build(); render(); return; }
+  if (menuOpen && !e.target.closest("#langMenu, #lang")) { menuOpen = false; $("#langMenu").hidden = true; }
   const c = e.target.closest("[data-cmd]");
   if (c && !c.disabled) post(c.dataset.cmd);
   const tg = e.target.closest(".tog");
@@ -775,7 +841,20 @@ document.addEventListener("click", e => {
   else set(tg.dataset.key, S.settings[tg.dataset.key] ? "0" : "1");
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && openHelp.size) { openHelp.clear(); build(); render(); return; }
+  if (capture) {
+    e.preventDefault();
+    if ([16, 17, 18, 91, 92].includes(e.keyCode)) return;            // wait for the real key
+    if (e.key === "Escape") return endCapture();
+    const mods = (e.ctrlKey ? 2 : 0) | (e.altKey ? 1 : 0) | (e.shiftKey ? 4 : 0) | (e.metaKey ? 8 : 0);
+    if ((e.key === "Backspace" || e.key === "Delete") && !mods) return endCapture(0);
+    if (!mods && !(e.keyCode >= 112 && e.keyCode <= 135) && e.keyCode !== 19 && e.keyCode !== 145) return;   // a plain letter would block typing everywhere
+    return endCapture(mods << 8 | e.keyCode);
+  }
+  if (e.key === "Escape") {
+    if (menuOpen) { menuOpen = false; $("#langMenu").hidden = true; return; }
+    if (updateOpen) { updateOpen = false; render(); return; }
+    if (openHelp.size) { openHelp.clear(); build(); render(); return; }
+  }
   const tg = e.target.closest && e.target.closest(".tog");
   if (tg && (e.key === " " || e.key === "Enter")) { e.preventDefault(); tg.click(); }
 });
@@ -788,9 +867,19 @@ $("#bgColour").addEventListener("input", e => set("backdropColor", parseInt(e.ta
 $("#channel").addEventListener("change", e => set("chatChannel", e.target.value.trim().replace(/^.*twitch\.tv\//i, "").replace(/[^a-z0-9_]/gi, "")));
 $("#sceneSelect").addEventListener("change", e => set("obsReplayScene", e.target.value));
 $("#sceneSelect").addEventListener("focus", () => post("obsscenes"));
+$("#phoneSelect").addEventListener("change", e => { post("pick", e.target.value); if (S) S.settings.phoneSerial = e.target.value; });
 $("#obsPass").addEventListener("change", e => { set("obsPassword", e.target.value); e.target.value = ""; });
 $("#dockUrl").addEventListener("focus", e => e.target.select());
-$("#lang").onclick = () => { set("lang", lang() === "de" ? "en" : "de"); build(); render(); };
+$("#pairBtn").onclick = () => {
+  const a = $("#pairAddr").value.trim(), c = $("#pairCode").value.trim();
+  if (!a || !c) return ($(a ? "#pairCode" : "#pairAddr")).focus();
+  post("pair", a, c);
+  $("#pairCode").value = "";
+};
+$("#updateBtn").onclick = () => { updateOpen = !updateOpen; render(); };
+$("#updLater").onclick = () => { updateOpen = false; render(); };
+$("#wGo").onclick = () => set("welcomed", "1");
+$("#lang").onclick = () => { menuOpen = !menuOpen; $("#langMenu").hidden = !menuOpen; };
 $("#helpBtn").onclick = () => { tab = tab === HELP ? 0 : HELP; build(); render(); };
 if (view) view.addEventListener("message", e => receive(e.data));
 else if (remote) { const poll = async () => { try { receive(await (await fetch("/state" + location.search, { cache: "no-store" })).json()); } catch (e) {} setTimeout(poll, 400); }; poll(); }

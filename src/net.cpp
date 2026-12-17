@@ -132,7 +132,7 @@ struct ObsSession {
         string identify = "{\"op\":1,\"d\":{\"rpcVersion\":1,\"eventSubscriptions\":0";
         string challenge = JsonStr(hello, "challenge"), salt = JsonStr(hello, "salt");
         if (!challenge.empty()) {                    // the documented obs-websocket handshake
-            string password = GetSettings().obsPassword;
+            string password = UnprotectSecret(GetSettings().obsPassword);
             if (password.empty()) return Fail("obs-password");
             string p1 = password + salt, secret = Base64(Sha256(p1.data(), p1.size())), p2 = secret + challenge;
             identify += ",\"authentication\":" + JsonText(Base64(Sha256(p2.data(), p2.size())));
@@ -292,7 +292,7 @@ void DockServer::Serve(SOCKET c) {
 }
 
 // --- updates -------------------------------------------------------------------------------------------
-static bool Download(const wstring& url, string* body, const wstring& file) {
+static bool Download(const wstring& url, string* body, const wstring& file, std::atomic<float>* progress = nullptr) {
     URL_COMPONENTS u{sizeof u};
     wchar_t host[256], path[2048];
     u.lpszHostName = host;
@@ -308,6 +308,10 @@ static bool Download(const wstring& url, string* body, const wstring& file) {
     DWORD status = 0, sz = sizeof status;
     if (ok) WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status, &sz, nullptr);
     ok = ok && status == 200;
+    DWORD total = 0;
+    sz = sizeof total;
+    if (ok && progress) WinHttpQueryHeaders(r, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &total, &sz, nullptr);
+    size_t got = 0;
     HANDLE f = ok && !file.empty() ? CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr) : INVALID_HANDLE_VALUE;
     if (ok && !file.empty() && f == INVALID_HANDLE_VALUE) ok = false;
     for (char buf[65536]; ok;) {
@@ -315,6 +319,8 @@ static bool Download(const wstring& url, string* body, const wstring& file) {
         if (!WinHttpReadData(r, buf, sizeof buf, &n)) { ok = false; break; }
         if (!n) break;
         if (body) body->append(buf, n);
+        got += n;
+        if (progress && total) *progress = std::min(0.99f, float(got) / total);
         DWORD w;
         if (f != INVALID_HANDLE_VALUE) WriteFile(f, buf, n, &w, nullptr);
     }
@@ -335,7 +341,7 @@ bool CheckUpdate(UpdateInfo& out) {
     if (repo.empty() || !Download(L"https://api.github.com/repos/" + Widen(repo) + L"/releases/latest", &body, L"")) return false;
     string tag = JsonStr(body, "tag_name");
     if (tag.empty() || !(Numbers(APP_VERSION) < Numbers(tag))) return false;
-    out = {tag[0] == 'v' ? tag.substr(1) : tag, "", ""};
+    out = {tag[0] == 'v' ? tag.substr(1) : tag, "", "", JsonStr(body, "body")};
     for (auto& url : JsonAll(body, "browser_download_url")) {
         if (url.find("Hypercast-Setup.exe.sig") != string::npos) out.sigUrl = url;
         else if (url.find("Hypercast-Setup.exe") != string::npos) out.setupUrl = url;
@@ -365,7 +371,10 @@ string InstallUpdate(const UpdateInfo& u) {
     wstring dir = wstring(temp) + L"Hypercast-update", setup = dir + L"\\Hypercast-Setup.exe";
     CreateDirectoryW(dir.c_str(), nullptr);
     string sig;
-    if (!Download(Widen(u.setupUrl), nullptr, setup) || !Download(Widen(u.sigUrl), &sig, L"")) return "update-download";
+    g.updateProgress = 0;
+    bool got = Download(Widen(u.setupUrl), nullptr, setup, &g.updateProgress) && Download(Widen(u.sigUrl), &sig, L"");
+    g.updateProgress = -1;
+    if (!got) return "update-download";
     // The installer only runs if it carries the signature of the Hypercast release key.
     if (!VerifyFile(setup, std::vector<uint8_t>(sig.begin(), sig.end()))) { DeleteFileW(setup.c_str()); return "update-signature"; }
     wstring args = L"/update " + std::to_wstring(GetCurrentProcessId());

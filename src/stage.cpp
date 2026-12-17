@@ -108,7 +108,7 @@ bool Engine::CanvasToVideo(float px, float py, int& x, int& y, int& w, int& h) {
 
 bool Engine::EnsureSwapChain(int w, int h) {
     if (swap && canvasW == w && canvasH == h) return true;
-    const DXGI_FORMAT rgba = DXGI_FORMAT_R8G8B8A8_UNORM;
+    const DXGI_FORMAT rgba = DXGI_FORMAT_B8G8R8A8_UNORM;     // what video encoders take directly
     target.Reset();
     backSrv.Reset();                                   // a view on the back buffer would block resizing
     backFor = nullptr;
@@ -243,6 +243,11 @@ void Engine::Render(float t, bool newPicture) {
     SaveShots();
     if (set.vcam) VcamFrame();
     else if (vcamMap) VcamClose();
+    if (recorder.On()) {
+        // A new canvas size needs a new file; the next part starts at once.
+        if (recorder.Width() != canvasW || recorder.Height() != canvasH) { recordToggle = true; recorder.Stop(); }
+        else { ComPtr<ID3D11Texture2D> back; swap->GetBuffer(0, IID_PPV_ARGS(&back)); recorder.Frame(gpu.ctx.Get(), back.Get()); }
+    }
 
     HRESULT hr = swap->Present(0, tearing ? DXGI_PRESENT_ALLOW_TEARING : 0);
     if (FAILED(hr)) Log("present failed: %08x", hr);
@@ -273,7 +278,6 @@ void Engine::SaveShots() {
         if (!gpu.Read(back.Get(), px, w, h)) continue;
         std::thread([path, w, h, px = std::move(px)]() mutable {
             CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-            for (size_t i = 0; i < px.size(); i += 4) std::swap(px[i], px[i + 2]);
             {
                 ComPtr<IWICImagingFactory> f;
                 ComPtr<IWICStream> s;
@@ -307,10 +311,13 @@ struct QueueHeader {
     uint64_t interval;
     uint32_t reserved[8];
 };
-const int CAM_W = 1920, CAM_H = 1080, FRAME_HEAD = 32;
+const int FRAME_HEAD = 32;
 }
 
 void Engine::VcamFrame() {
+    static const int sizes[3][2] = {{1920, 1080}, {1280, 720}, {1080, 1920}};
+    int k = std::clamp(set.vcamSize, 0, 2), CAM_W = sizes[k][0], CAM_H = sizes[k][1];
+    if (vcamMem && (CAM_W != vcamW || CAM_H != vcamH)) VcamClose();      // a new size needs a new queue
     if (!vcamMem) {
         if (NowMs() < vcamRetry) return;
         vcamRetry = NowMs() + 2000;
@@ -329,6 +336,9 @@ void Engine::VcamFrame() {
         memcpy(h.offsets, off, sizeof off);
         memcpy(vcamMem, &h, sizeof h);
         vcamCount = 0;
+        vcamW = CAM_W;
+        vcamH = CAM_H;
+        for (auto& st : vcamStage) st.Reset();
         std::lock_guard l(statLock);
         stats.vcam = "on";
         Log("virtual camera on");
@@ -343,14 +353,14 @@ void Engine::VcamFrame() {
         backFor = back.Get();
     }
     gpu.Ensure(vcamTex, CAM_W, CAM_H * 3 / 2, DXGI_FORMAT_R8_UNORM);
-    float cw = view.canvasW, ch = view.canvasH, k = std::min(CAM_W / cw, CAM_H / ch);
-    struct { float scale[2], offset[2], src[2]; int chroma, height; } c{{k, k}, {(CAM_W - cw * k) / 2, (CAM_H - ch * k) / 2}, {cw, ch}, 0, CAM_H};
+    float cw = view.canvasW, ch = view.canvasH, f = std::min(CAM_W / cw, CAM_H / ch);
+    struct { float scale[2], offset[2], src[2]; int chroma, height, width; float pad[3]; } c{{f, f}, {(CAM_W - cw * f) / 2, (CAM_H - ch * f) / 2}, {cw, ch}, 0, CAM_H, CAM_W};
     gpu.Run("vcam", &c, sizeof c, {backSrv.Get()}, {vcamTex.uav.Get()}, CAM_W, CAM_H);
     c.chroma = 1;
     gpu.Run("vcam", &c, sizeof c, {backSrv.Get()}, {vcamTex.uav.Get()}, CAM_W / 2, CAM_H / 2);
     auto& stage = vcamStage[vcamCount % 3];
     if (!stage) {
-        D3D11_TEXTURE2D_DESC d{CAM_W, CAM_H * 3 / 2, 1, 1, DXGI_FORMAT_R8_UNORM, {1, 0}, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ, 0};
+        D3D11_TEXTURE2D_DESC d{(UINT)CAM_W, (UINT)CAM_H * 3 / 2, 1, 1, DXGI_FORMAT_R8_UNORM, {1, 0}, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ, 0};
         gpu.dev->CreateTexture2D(&d, nullptr, &stage);
     }
     gpu.ctx->CopyResource(stage.Get(), vcamTex.t.Get());
