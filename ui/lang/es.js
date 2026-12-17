@@ -73,7 +73,7 @@ T.es = {
            "update-loading": "Descargando la actualización", "update-download": "No se pudo descargar la actualización.", "update-signature": "La actualización no estaba firmada por Hypercast y se ha borrado.",
            "update-start": "No se pudo iniciar el instalador.", "update-none": "Hypercast está al día.", "update-ready": "Hypercast {v} está listo para instalar.",
            "report-working": "Creando el informe de errores", "report-saved": "El informe de errores está en el escritorio. Envíaselo a quien te ayude.", "report-failed": "No se pudo crear el informe de errores." },
-  about: "Basado en scrcpy (Apache 2.0), AMD FSR 1 y Anime4K (MIT). Las licencias están en la carpeta licenses.",
+  about: "Código abierto bajo la licencia MIT. Basado en scrcpy (Apache 2.0), AMD FSR 1 y Anime4K (MIT); las licencias están en la carpeta licenses.",
   helpLabel: "Explicación",
   wTitle: "Así llega tu móvil al directo", wGo: "Empezar",
   w1: "<b>Conecta el móvil por USB.</b> Arriba en este panel verás qué falta aún en el móvil.",

@@ -53,7 +53,8 @@ GOOD TO KNOW
 - Something wrong? ? > Problem report puts a zip on your desktop (logs and settings,
   no passwords). Send it to whoever helps you.
 - Uninstall in Windows Settings > Apps. Settings and a log are in %LOCALAPPDATA%\Hypercast.
-- Built on scrcpy (Apache 2.0), AMD FSR 1 and Anime4K (MIT): see "licenses".
+- Hypercast is open source under the MIT License. It builds on scrcpy (Apache 2.0),
+  AMD FSR 1 and Anime4K (MIT); all licences are in the "licenses" folder.
 
 
 DEUTSCH
@@ -113,4 +114,5 @@ GUT ZU WISSEN
   Einstellungen, keine Passwörter). Schick sie an die Person, die dir hilft.
 - Deinstallieren in den Windows-Einstellungen unter Apps. Einstellungen und ein Log
   liegen in %LOCALAPPDATA%\Hypercast.
-- Baut auf scrcpy (Apache 2.0), AMD FSR 1 und Anime4K (MIT) auf: siehe "licenses".
+- Hypercast ist quelloffen unter der MIT-Lizenz. Es baut auf scrcpy (Apache 2.0),
+  AMD FSR 1 und Anime4K (MIT) auf; alle Lizenzen liegen im Ordner "licenses".

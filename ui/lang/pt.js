@@ -73,7 +73,7 @@ T.pt = {
            "update-loading": "Baixando a atualização", "update-download": "Não foi possível baixar a atualização.", "update-signature": "A atualização não estava assinada pelo Hypercast e foi apagada.",
            "update-start": "Não foi possível iniciar o instalador.", "update-none": "O Hypercast está atualizado.", "update-ready": "O Hypercast {v} está pronto para instalar.",
            "report-working": "Criando o relatório de erro", "report-saved": "O relatório de erro está na área de trabalho. Envie para quem está ajudando você.", "report-failed": "Não foi possível criar o relatório de erro." },
-  about: "Feito com scrcpy (Apache 2.0), AMD FSR 1 e Anime4K (MIT). As licenças estão na pasta licenses.",
+  about: "Código aberto sob a licença MIT. Feito com scrcpy (Apache 2.0), AMD FSR 1 e Anime4K (MIT); as licenças estão na pasta licenses.",
   helpLabel: "Explicação",
   wTitle: "Como colocar seu celular na transmissão", wGo: "Começar",
   w1: "<b>Conecte o celular por USB.</b> O topo deste painel mostra o que ainda falta no celular.",

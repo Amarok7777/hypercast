@@ -73,7 +73,7 @@ T.tr = {
            "update-loading": "Güncelleme indiriliyor", "update-download": "Güncelleme indirilemedi.", "update-signature": "Güncelleme Hypercast tarafından imzalanmamıştı ve silindi.",
            "update-start": "Yükleyici başlatılamadı.", "update-none": "Hypercast güncel.", "update-ready": "Hypercast {v} yüklenmeye hazır.",
            "report-working": "Hata raporu oluşturuluyor", "report-saved": "Hata raporu masaüstünde. Sana yardım eden kişiye gönder.", "report-failed": "Hata raporu oluşturulamadı." },
-  about: "scrcpy (Apache 2.0), AMD FSR 1 ve Anime4K (MIT) üzerine kuruludur. Lisanslar licenses klasöründedir.",
+  about: "MIT Lisansı altında açık kaynak. scrcpy (Apache 2.0), AMD FSR 1 ve Anime4K (MIT) üzerine kuruludur; lisanslar licenses klasöründedir.",
   helpLabel: "Açıklama",
   wTitle: "Telefonunu yayına böyle alırsın", wGo: "Başlayalım",
   w1: "<b>Telefonu USB ile bağla.</b> Bu panelin üst kısmı telefonda neyin eksik olduğunu gösterir.",

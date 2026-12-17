@@ -73,7 +73,7 @@ T.de = {
            "update-loading": "Update wird geladen", "update-download": "Das Update konnte nicht geladen werden.", "update-signature": "Das Update war nicht von Hypercast signiert und wurde gelöscht.",
            "update-start": "Der Installer konnte nicht starten.", "update-none": "Hypercast ist auf dem neuesten Stand.", "update-ready": "Hypercast {v} ist bereit zur Installation.",
            "report-working": "Fehlerbericht wird erstellt", "report-saved": "Fehlerbericht liegt auf dem Desktop. Schick ihn an die Person, die dir hilft.", "report-failed": "Der Fehlerbericht konnte nicht erstellt werden." },
-  about: "Baut auf scrcpy (Apache 2.0), AMD FSR 1 und Anime4K (MIT) auf. Die Lizenzen liegen im Ordner licenses.",
+  about: "Quelloffen unter der MIT-Lizenz. Baut auf scrcpy (Apache 2.0), AMD FSR 1 und Anime4K (MIT) auf; die Lizenzen liegen im Ordner licenses.",
   helpLabel: "Erklärung",
   wTitle: "So kommt dein Handy in den Stream", wGo: "Los geht's",
   w1: "<b>Handy per USB anschließen.</b> Oben im Bedienfeld steht, was am Handy noch fehlt.",

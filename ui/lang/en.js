@@ -73,7 +73,7 @@ T.en = {
            "update-loading": "Downloading the update", "update-download": "The update could not be downloaded.", "update-signature": "The update was not signed by Hypercast and was deleted.",
            "update-start": "The installer could not start.", "update-none": "Hypercast is up to date.", "update-ready": "Hypercast {v} is ready to install.",
            "report-working": "Creating the problem report", "report-saved": "Problem report saved on the desktop. Send it to whoever helps you.", "report-failed": "The problem report could not be created." },
-  about: "Built on scrcpy (Apache 2.0), AMD FSR 1 and Anime4K (MIT). The licences are in the licenses folder.",
+  about: "Open source under the MIT License. Built on scrcpy (Apache 2.0), AMD FSR 1 and Anime4K (MIT); the licences are in the licenses folder.",
   helpLabel: "Explain",
   wTitle: "Getting your phone on stream", wGo: "Let's go",
   w1: "<b>Connect the phone by USB.</b> The top of this panel tells you what is still missing on the phone.",

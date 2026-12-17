@@ -183,9 +183,10 @@ Measured on the developer's PC with a current desktop graphics card and a mid-ra
 | 4K canvas, best AI level, 240 fps | 2.3 ms per frame |
 | H.265 decoding | 0.4 ms per frame on the graphics card, 4.4 ms on the processor |
 
-## Credits and licences
+## Licence and credits
 
-Hypercast builds on the work of others:
+Hypercast is open source under the [MIT License](LICENSE). It builds on the work of others, whose licences
+apply to their parts:
 
 - [scrcpy](https://github.com/Genymobile/scrcpy) by Genymobile, for the server on the phone, and adb from the
   Android SDK Platform Tools, both under the Apache License 2.0 (`third_party/scrcpy/LICENSE.txt`)
@@ -193,4 +194,4 @@ Hypercast builds on the work of others:
 - [Anime4K](https://github.com/bloc97/Anime4K) by bloc97, MIT License (`third_party/anime4k/LICENSE`)
 - The Microsoft WebView2 SDK (`third_party/webview2/LICENSE.txt`)
 
-The installed app includes these licences in its `licenses` folder.
+The installed app includes all of these licences, and Hypercast's own, in its `licenses` folder.

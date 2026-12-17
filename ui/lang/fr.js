@@ -73,7 +73,7 @@ T.fr = {
            "update-loading": "Téléchargement de la mise à jour", "update-download": "La mise à jour n'a pas pu être téléchargée.", "update-signature": "La mise à jour n'était pas signée par Hypercast et a été supprimée.",
            "update-start": "L'installateur n'a pas pu démarrer.", "update-none": "Hypercast est à jour.", "update-ready": "Hypercast {v} est prêt à être installé.",
            "report-working": "Création du rapport d'erreur", "report-saved": "Le rapport d'erreur est sur le bureau. Envoie-le à la personne qui t'aide.", "report-failed": "Le rapport d'erreur n'a pas pu être créé." },
-  about: "Basé sur scrcpy (Apache 2.0), AMD FSR 1 et Anime4K (MIT). Les licences se trouvent dans le dossier licenses.",
+  about: "Open source sous licence MIT. Basé sur scrcpy (Apache 2.0), AMD FSR 1 et Anime4K (MIT) ; les licences se trouvent dans le dossier licenses.",
   helpLabel: "Explication",
   wTitle: "Mettre ton téléphone dans le stream", wGo: "C'est parti",
   w1: "<b>Branche le téléphone en USB.</b> Le haut de ce panneau t'indique ce qui manque encore sur le téléphone.",

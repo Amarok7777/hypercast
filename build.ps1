@@ -106,6 +106,7 @@ Start-Sleep -Milliseconds 300
 Copy-Item "$root\third_party\scrcpy\adb.exe", "$root\third_party\scrcpy\AdbWinApi.dll", "$root\third_party\scrcpy\AdbWinUsbApi.dll", "$root\third_party\scrcpy\scrcpy-server" "$dist\engine" -Force
 New-Item -ItemType Directory -Force "$dist\licenses" | Out-Null
 Copy-Item "$root\third_party\scrcpy\LICENSE.txt" "$dist\licenses\scrcpy (Apache-2.0).txt" -Force
+Copy-Item "$root\LICENSE" "$dist\licenses\Hypercast (MIT).txt" -Force
 Copy-Item "$root\docs\README.txt" "$dist\README.txt" -Force          # the guide for people who get the app
 Copy-Item "$root\third_party\anime4k\LICENSE" "$dist\licenses\Anime4K (MIT).txt" -Force
 Copy-Item "$root\third_party\webview2\LICENSE.txt" "$dist\licenses\WebView2 SDK.txt" -Force
