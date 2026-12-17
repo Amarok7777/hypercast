@@ -66,7 +66,7 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 .notice[hidden] { display: none; }
 
 .actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 24px 0 16px; }
-.actions button { height: 40px; padding: 0 8px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+.actions button { height: 40px; padding: 0 6px; gap: 6px; font-weight: 600; white-space: nowrap; overflow: hidden; }
 .actions button.on-air { background: var(--on-air); border-color: var(--on-air); color: #fff; }
 
 nav { display: grid; grid-template-columns: repeat(7, 1fr); border-bottom: 1px solid var(--line); margin-bottom: 16px; }
@@ -179,6 +179,7 @@ button.primary:hover { background: #fff; }
   <div class="tools">
     <span class="rec" id="rec" hidden></span>
     <button class="update" id="updateBtn" hidden></button>
+    <button class="textbtn" id="fullBtn" data-cmd="fullscreen"></button>
     <button class="textbtn" id="lang" aria-haspopup="menu"><i data-i="globe"></i><b id="langCode"></b></button>
     <button class="textbtn" id="helpBtn"><i data-i="help"></i></button>
   </div>
@@ -262,8 +263,10 @@ button.primary:hover { background: #fff; }
     <div class="row"><div class="label"><span data-t="glow"></span><em data-show="glow" data-pct></em></div><input type="range" data-key="glow" min="0" max="1" step="0.05"></div>
     <div class="row tog" data-key="hud"><i data-i="gauge"></i><span data-t="hud"></span><span class="sw"></span></div>
   </div>
-  <h3 data-t="hWindow"></h3>
+  <h3 data-t="hWindow" data-help="helpWindow"></h3>
   <div class="group">
+    <div class="row"><div class="label"><span data-t="cursor"></span></div><div class="seg pics" data-key="cursor" data-opts="1 0 2" data-names="curTouch curWindows curHidden" data-pics="curTouch curWindows curHidden"></div></div>
+    <div class="row" id="monitorRow"><div class="label"><span data-t="monitor"></span></div><select id="monitorSelect"></select></div>
     <div class="row tog" data-key="onTop"><i data-i="pin"></i><span data-t="onTop"></span><span class="sw"></span></div>
     <div class="row"><div class="buttons"><button data-cmd="output"><i data-i="window"></i><span data-t="btnOutput"></span></button><button data-cmd="fullscreen"><i data-i="fullscreen"></i><span data-t="btnFull"></span></button></div></div>
   </div>
@@ -427,6 +430,7 @@ const ICON = {
   camera: '<path d="M3 7a1.5 1.5 0 0 1 1.5-1.5h2L8 3.5h4l1.5 2h2A1.5 1.5 0 0 1 17 7v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 15z"/><circle cx="10" cy="11" r="3"/>',
   fullscreen: '<path d="M3 7.5V3h4.5M12.5 3H17v4.5M17 12.5V17h-4.5M7.5 17H3v-4.5"/>',
   window: '<rect x="2.5" y="4" width="15" height="12" rx="1.5"/><path d="M2.5 7.5h15"/>',
+  fullExit: '<path d="M7.5 3v4.5H3M12.5 3v4.5H17M17 12.5h-4.5V17M3 12.5h4.5V17"/>',
   reset: '<path d="M4 10a6 6 0 1 0 1.8-4.3"/><path d="M4 3.5v3h3"/>',
   layers: '<path d="M10 3l7.5 4-7.5 4-7.5-4z"/><path d="M2.5 11l7.5 4 7.5-4"/>',
   stop: '<rect x="5.5" y="5.5" width="9" height="9" rx="1" fill="currentColor"/>',
@@ -458,7 +462,10 @@ const PIC = {
   fVhs: '<rect x="4" y="5" width="20" height="11" rx="1.5"/><circle cx="10" cy="10.5" r="2"/><circle cx="18" cy="10.5" r="2"/><path d="M12 10.5h4"/>',
   fComic: '<path d="M5 3.5h18v10H13l-4 3.5v-3.5H5z"/><path d="M9 7.5h10M9 10h6"/>',
   fAscii: '<text x="14" y="14" text-anchor="middle" font-size="10" font-family="Consolas, monospace" fill="currentColor" stroke="none">A#</text>',
-  fThermal: '<path d="M14 2.5a2 2 0 0 0-2 2v7.5a3.5 3.5 0 1 0 4 0V4.5a2 2 0 0 0-2-2z"/><path d="M14 8v6"/>'
+  fThermal: '<path d="M14 2.5a2 2 0 0 0-2 2v7.5a3.5 3.5 0 1 0 4 0V4.5a2 2 0 0 0-2-2z"/><path d="M14 8v6"/>',
+  curTouch: '<circle cx="14" cy="10" r="5.5"/><circle cx="14" cy="10" r="2.5" fill="currentColor" stroke="none" opacity=".35"/>',
+  curWindows: '<path d="M11 3.5v12.5l3.2-3.1 2.3 4.6 2-1-2.3-4.5h4.3z"/>',
+  curHidden: '<circle cx="14" cy="10" r="5.5" stroke-dasharray="1.6 2.2"/>'
 };
 const ico = n => `<svg class="i" viewBox="0 0 20 20" aria-hidden="true">${ICON[n]}</svg>`;
 
@@ -475,14 +482,14 @@ const post = (...a) => {
 };
 const LANGS = [["de", "Deutsch"], ["en", "English"], ["es", "Español"], ["fr", "Français"], ["pt", "Português (Brasil)"], ["tr", "Türkçe"]];
 const TAB_ICONS = ["picture", "stage", "effects", "replay", "privacy", "chat", "extras"];
-const KEYS = [["keyHide", "kHide"], ["keyClip", "kClip"], ["keyReplay", "kReplay"], ["keyShot", "kShot"], ["keyRecord", "kRecord"]];
+const KEYS = [["keyHide", "kHide"], ["keyClip", "kClip"], ["keyReplay", "kReplay"], ["keyShot", "kShot"], ["keyRecord", "kRecord"], ["keyFull", "kFull"]];
 const KEYN = { 19: "Pause", 32: "Space", 33: "PgUp", 34: "PgDn", 35: "End", 36: "Home", 37: "←", 38: "↑", 39: "→", 40: "↓", 45: "Ins", 46: "Del",
                106: "Num *", 107: "Num +", 109: "Num -", 110: "Num ,", 111: "Num /", 145: "ScrLk", 186: ";", 187: "=", 188: ",", 189: "-", 190: ".", 191: "/", 192: "`", 219: "[", 220: "\\", 221: "]", 222: "'" };
 // Messages that also become a Windows notification while the panel is in the background.
 const NOTIFY = ["clip-saved", "clip-failed", "record-saved", "record-failed", "shot-saved", "report-saved", "pair-ready", "pair-failed", "wifi-ready", "wifi-failed"];
 const openHelp = new Set();
 let screenOff = false, aiLevel = 3, curLang = "", menuOpen = false, updateOpen = false, capture = null, notified = "";
-let S = null, L = {}, tab = 0, lastToast = 0, toastTimer = 0, busy = null, shown = "", sceneKey = "", phonesKey = "", keysShown = "";
+let S = null, L = {}, tab = 0, lastToast = 0, toastTimer = 0, busy = null, shown = "", sceneKey = "", phonesKey = "", keysShown = "", monitorsKey = "";
 const HELP = 7;
 
 function lang() {
@@ -589,7 +596,7 @@ function build() {
   $("#pairAddr").placeholder = L.pairAddr;
   $("#pairCode").placeholder = L.pairCode;
   $("#obsSteps").innerHTML = L.obs.map(x => `<li>${x}</li>`).join("");
-  shown = ""; sceneKey = ""; phonesKey = ""; keysShown = "";
+  shown = ""; sceneKey = ""; phonesKey = ""; keysShown = ""; monitorsKey = "";
 }
 
 function set(key, value) {
@@ -673,6 +680,18 @@ function render() {
     }
   }
   $("#crashNotice").hidden = !S.crash || S.dock;
+  // fullscreen: the button in the header, and the screen it opens on
+  $("#fullBtn").innerHTML = ico(S.fullscreen ? "fullExit" : "fullscreen");
+  tip($("#fullBtn"), (S.fullscreen ? L.fullExit : L.btnFull) + " · " + keyName(s.keyFull));
+  const screens = S.screens || [];
+  const mk = JSON.stringify(screens) + s.fullMonitor + curLang;
+  if (mk !== monitorsKey) {
+    monitorsKey = mk;
+    $("#monitorSelect").innerHTML = `<option value="0">${L.monAuto}</option>` +
+      screens.map((m, i) => `<option value="${i + 1}">${L.monName.replace("{n}", i + 1)} · ${m.w}×${m.h}${m.main ? " · " + L.monMain : ""}</option>`).join("");
+    $("#monitorSelect").value = s.fullMonitor <= screens.length ? String(s.fullMonitor) : "0";
+  }
+  $("#monitorRow").style.display = screens.length > 1 ? "" : "none";
   $("#checkBtn span").textContent = S.checking ? L.checking : L.btnCheck;
   $("#checkBtn").disabled = S.checking;
 
@@ -867,6 +886,7 @@ $("#bgColour").addEventListener("input", e => set("backdropColor", parseInt(e.ta
 $("#channel").addEventListener("change", e => set("chatChannel", e.target.value.trim().replace(/^.*twitch\.tv\//i, "").replace(/[^a-z0-9_]/gi, "")));
 $("#sceneSelect").addEventListener("change", e => set("obsReplayScene", e.target.value));
 $("#sceneSelect").addEventListener("focus", () => post("obsscenes"));
+$("#monitorSelect").addEventListener("change", e => set("fullMonitor", e.target.value));
 $("#phoneSelect").addEventListener("change", e => { post("pick", e.target.value); if (S) S.settings.phoneSerial = e.target.value; });
 $("#obsPass").addEventListener("change", e => { set("obsPassword", e.target.value); e.target.value = ""; });
 $("#dockUrl").addEventListener("focus", e => e.target.select());

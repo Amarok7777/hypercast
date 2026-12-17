@@ -1,4 +1,4 @@
-HYPERCAST 1.2
+HYPERCAST
 Your Android phone on your PC, made for streaming.
 (Deutsch weiter unten)
 
@@ -19,22 +19,26 @@ Capture specific window > [Hypercast.exe]: Hypercast Output, tick "Capture Audio
 The output window may be small, covered or minimised.
 
 MORE
-- Replay > Record stage: saves exactly what OBS receives, with sound.
-- Privacy > Viewer delay: viewers see the picture a little later, so the automatic
+- Replay > Record output: saves exactly what OBS receives, with sound.
+- Privacy > Stream delay: viewers see the picture a little later, so the automatic
   shield is always in time. Pop-up notification banners stay off while connected.
-- Extras > Virtual webcam: the stage appears as "OBS Virtual Camera" in Discord,
+- Extras > Virtual webcam: the output picture appears as "OBS Virtual Camera" in Discord,
   Zoom or Teams (needs OBS installed, its own virtual camera off). 1080p, 720p or vertical.
-- Extras > Controllers: Xbox and PlayStation controllers on the PC work on the phone.
+- Extras > Controllers: Xbox and PlayStation controllers, and controllers in X-input
+  mode (such as 8BitDo), work on the phone.
 - Extras > Without cable: continue over Wi-Fi, or pair without any cable on
   Android 11 and newer (Developer options > Wireless debugging > Pair with code).
 - The layers row under the phone name gives the open app its own settings.
+- Layout > Output window: the screen fullscreen opens on, and the mouse pointer over
+  the window (a touch circle that also looks right on stream, Windows' arrow, or none).
 - The globe at the top switches the language: English, Deutsch, Español,
   Français, Português (Brasil), Türkçe.
 
 SHORTCUTS (work everywhere, change them under ? > Shortcuts)
 Ctrl+Shift+F9   hide the screen (privacy)   Ctrl+Shift+F10  save a clip
 Ctrl+Shift+F11  instant replay              Ctrl+Shift+F8   screenshot
-Ctrl+Shift+F7   record the stage
+Ctrl+Shift+F7   record the output         Ctrl+Shift+F6   fullscreen
+In the output window: F11 or a double-click beside the phone for fullscreen, Esc ends it.
 Clips, recordings and screenshots go to Videos\Hypercast.
 
 NEEDS
@@ -71,24 +75,29 @@ neuer, Werkzeuge > WebSocket-Servereinstellungen eingeschaltet). Von Hand: Quell
 "Audio erfassen" ankreuzen. Das Ausgabefenster darf klein, verdeckt oder minimiert sein.
 
 MEHR
-- Replay > Bühne aufnehmen: speichert genau das, was OBS bekommt, mit Ton.
-- Privat > Verzögerung für Zuschauer: Die Zuschauer sehen das Bild etwas später, so
-  greift der automatische Schutz immer rechtzeitig. Aufpoppende Benachrichtigungen
-  bleiben aus, solange das Handy verbunden ist.
-- Extras > Virtuelle Webcam: Die Bühne erscheint als "OBS Virtual Camera" in Discord,
+- Replay > Ausgabe aufnehmen: speichert genau das, was OBS bekommt, mit Ton.
+- Schutz > Stream-Verzögerung: Die Zuschauer sehen das Bild etwas später, so greift
+  der automatische Schutz immer rechtzeitig. Benachrichtigungs-Pop-ups bleiben aus,
+  solange das Handy verbunden ist.
+- Extras > Virtuelle Webcam: Das Ausgabebild erscheint als "OBS Virtual Camera" in Discord,
   Zoom oder Teams (OBS muss installiert sein, seine eigene Kamera aus). 1080p, 720p
   oder hochkant.
-- Extras > Controller: Xbox- und PlayStation-Controller am PC funktionieren am Handy.
-- Extras > Ohne Kabel: über WLAN weitermachen, oder ab Android 11 ganz ohne Kabel
+- Extras > Controller: Xbox- und PlayStation-Controller sowie Controller im X-Input-
+  Modus (etwa von 8BitDo) funktionieren am Handy.
+- Extras > Ohne Kabel: auf WLAN wechseln, oder ab Android 11 ganz ohne Kabel
   koppeln (Entwickleroptionen > Kabelloses Debugging > Über Kopplungscode koppeln).
 - Die Ebenen-Zeile unter dem Handynamen gibt der offenen App eigene Einstellungen.
+- Layout > Ausgabefenster: auf welchem Bildschirm das Vollbild aufgeht, und der
+  Mauszeiger über dem Fenster (Touch-Kreis, der auch im Stream gut aussieht,
+  Windows-Pfeil oder unsichtbar).
 - Die Weltkugel oben wechselt die Sprache: English, Deutsch, Español, Français,
   Português (Brasil), Türkçe.
 
 TASTEN (funktionieren überall, änderbar unter ? > Tastenkürzel)
 Strg+Umschalt+F9   Bild ausblenden          Strg+Umschalt+F10  Clip speichern
 Strg+Umschalt+F11  Sofort-Replay            Strg+Umschalt+F8   Screenshot
-Strg+Umschalt+F7   Bühne aufnehmen
+Strg+Umschalt+F7   Ausgabe aufnehmen        Strg+Umschalt+F6   Vollbild
+Im Ausgabefenster: F11 oder Doppelklick neben das Handy für Vollbild, Esc beendet es.
 Clips, Aufnahmen und Screenshots landen in Videos\Hypercast.
 
 BRAUCHT

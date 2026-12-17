@@ -1,119 +1,196 @@
 # Hypercast
 
-Your Android phone on your PC, made for streaming with OBS: low delay, smooth frame generation,
-AI upscaling and a stage around the phone.
+Hypercast shows an Android phone on a Windows PC with as little delay as possible and prepares the picture
+for a stream. It places the phone in a finished layout, fills in missing frames, sharpens low resolutions
+and hands the result to OBS as a single window. The connection to the phone is based on
+[scrcpy](https://github.com/Genymobile/scrcpy); Hypercast adds what streamers need around it.
 
-![The stage: a 3D phone in front of the synthwave backdrop](docs/stage.jpg)
+![Hypercast's output: a phone in a 3D frame in front of the synthwave backdrop](docs/stage.jpg)
 
-**[Download the latest version](https://github.com/Amarok7777/hypercast/releases/latest)**: `Hypercast-Setup.exe`
-(installs for your user account, no administrator rights) or the portable zip.
-Windows 10 or 11 (64-bit), a graphics card with DirectX 11, Android 7 or newer; phone sound needs Android 11.
+## Download
 
-The app is not signed. Windows may say "Windows protected your PC": click *More info*, then *Run anyway*.
-Updates are signed with the project's own key and checked before they install.
+Download **Hypercast-Setup.exe** from the [latest release](https://github.com/Amarok7777/hypercast/releases/latest).
+It installs for your Windows account only and needs no administrator rights. A portable zip is available on the
+same page.
 
-## Quick start
+| | Requirements |
+|---|---|
+| PC | Windows 10 or 11, 64-bit, a graphics card with DirectX 11 |
+| Phone | Android 7 or newer with USB debugging; Android 11 or newer for the phone's sound |
+| OBS | Version 28 or newer for the automatic setup; older versions work with a Game Capture added by hand |
 
-1. Run `Hypercast-Setup.exe`.
-2. Plug the phone in with a USB data cable. Hypercast shows what is still missing on the phone,
-   for example how to turn on USB debugging for your brand.
-3. In OBS: *Extras › Add Hypercast to the current scene* (OBS 28 or newer, WebSocket server on).
-   By hand: Game Capture of the window *Hypercast Output*, with *Capture Audio* ticked.
-4. Before you open anything private: **Ctrl+Shift+F9** hides the picture at once.
+Hypercast is not code-signed, so on first start Windows may show "Windows protected your PC". Choose
+*More info*, then *Run anyway*. Updates are handled differently: each one is signed with the project's own key,
+and Hypercast checks that signature before it installs anything.
 
-<img src="docs/panel.png" alt="The control panel, Stage tab" width="360" align="right">
+## Getting started
 
-## What it does
+1. Run the installer. Hypercast starts and shows a short welcome page.
+2. Connect the phone with a USB cable that carries data. If something is still missing on the phone, such as
+   USB debugging, the panel shows the steps for your phone's brand.
+3. Allow USB debugging for this computer when the phone asks.
+4. In Hypercast's *Extras* tab, choose *Add Hypercast to the current scene*. This uses the OBS WebSocket server
+   (*Tools › WebSocket Server Settings* in OBS). To set it up by hand instead, add a *Game Capture* source for the
+   window *Hypercast Output* and tick *Capture Audio*.
 
-- **Picture**: hardware decoding (H.264 or H.265), frame generation up to 240 fps, FSR 1 and AI upscaling,
-  colour controls; turns itself down when the graphics card can't keep up.
-- **Stage**: canvas sizes for landscape and vertical streams, a 3D phone, backdrops that take the screen's
-  colours, glow, retro filters, touch effects.
-- **Replay and clips**: instant slow-motion replay (the sound keeps its pitch), clips of the last seconds
-  without re-encoding, automatic clips at sudden loud moments, recordings of the whole stage.
-- **Privacy**: hides the picture when the keyboard, lock screen or notifications open; an optional viewer
-  delay so the shield is always in time; no pop-up banners while connected.
-- **OBS**: adds itself to the scene, switches scenes during a replay, the panel works as an OBS dock.
-- **Extras**: virtual webcam for Discord, Zoom or Teams; Xbox and PlayStation controllers on the phone;
-  Wi-Fi and cable-free pairing; Twitch *chat plays* with roles and moderator pause; own settings per app;
-  shortcuts you can change; English, Deutsch, Español, Français, Português (Brasil), Türkçe.
+**Ctrl+Shift+F9** hides the picture immediately, for example before you type a password.
 
-If something goes wrong, *? › Problem report* puts a zip with the logs on the desktop (no passwords, nothing is uploaded).
+<img src="docs/panel.png" alt="The Hypercast control panel with the Layout tab open" width="340" align="right">
 
-## Kurzanleitung auf Deutsch
+## Features
 
-1. `Hypercast-Setup.exe` aus den [Releases](https://github.com/Amarok7777/hypercast/releases/latest) starten.
-   Warnt Windows, weil die App nicht signiert ist: *Weitere Informationen*, dann *Trotzdem ausführen*.
-2. Handy per USB-Datenkabel anschließen. Hypercast zeigt, was am Handy noch fehlt.
-3. In OBS: *Extras › Hypercast in die aktuelle Szene einfügen*.
-4. **Strg+Umschalt+F9** blendet das Bild sofort aus.
+**Picture.** Decoding runs on the graphics card, in H.264 or H.265. Frame generation raises a 30 fps game to up to
+240 fps, either with interpolated frames (the smoothest result, half a phone frame of extra delay) or with
+predicted frames (no extra delay). FSR 1 and three AI upscaling levels sharpen phones that send a lower
+resolution. If the graphics card falls behind, Hypercast lowers these settings by itself and raises them again
+once there is room.
 
-Mehr steht in [docs/README.txt](docs/README.txt), derselben Anleitung, die neben der App liegt.
+**Layout.** Landscape and vertical canvas sizes, a phone frame (also as a 3D phone) and a backdrop: blurred,
+aurora, synthwave, black, a colour of your choice or transparent. Glow, filters such as CRT, VHS or thermal,
+and touch effects that show viewers where you tap.
+
+**Output window and fullscreen.** The window can stay small, covered or minimised; OBS still receives the full
+canvas. Fullscreen opens borderless on the screen you choose, with the button in the panel, Ctrl+Shift+F6, F11
+or a double-click beside the phone. Over the window the mouse pointer becomes a touch circle, which also looks
+right on stream.
+
+**Replays and recordings.** The instant replay shows the last seconds again in slow motion, with the sound at its
+original pitch, and OBS can switch to a replay scene meanwhile. Clips of the last seconds are saved in the phone's
+original quality without re-encoding, on request also automatically at sudden loud moments. *Record output*
+saves the finished picture with sound.
+
+**Privacy.** Hypercast can hide the picture as soon as the keyboard, the lock screen or the notification shade
+opens, and a short stream delay makes sure this happens before viewers see anything. While the phone is
+connected, pop-up notifications can be turned off and Do Not Disturb turned on; the phone's own settings are
+restored afterwards.
+
+**OBS.** Hypercast adds its source to the current scene, switches scenes during a replay, and its control panel
+can run as a dock inside OBS.
+
+**More.** A virtual webcam for Discord, Zoom or Teams (needs OBS installed). Xbox, PlayStation and X-input
+controllers such as 8BitDo, passed on to the phone. Wi-Fi mode, and pairing without any cable on Android 11 and
+newer. Twitch *chat plays* with a tap grid, roles and a pause for moderators. Separate settings per app,
+shortcuts you can change, and the interface in English, German, Spanish, French, Brazilian Portuguese and
+Turkish.
 
 <br clear="right">
 
-## Build
+## Troubleshooting
 
-Needs Visual Studio 2022 with C++ and the Windows SDK. Nothing is downloaded during the build.
+**The phone is not found.** Try another cable or USB port; many cables only charge. Make sure USB debugging is on
+and that you allowed this PC on the phone. If the panel reports a missing driver, its *Get the driver* button
+opens the right download page.
+
+**OBS shows nothing.** The Game Capture source has to capture the window *[Hypercast.exe]: Hypercast Output*.
+*Extras › Add Hypercast to the current scene* sets this up correctly.
+
+**No sound.** The phone's sound needs Android 11 or newer, and *Capture Audio* must be ticked in the Game Capture
+source.
+
+**H.265 can't be selected.** Install the HEVC Video Extensions from the Microsoft Store.
+
+**Something else.** *? › Problem report* puts a zip file with the logs and settings on your desktop. Passwords
+are left out and nothing is uploaded; attach the file to an issue or send it to whoever is helping you.
+
+## Privacy and security
+
+- USB debugging allows a computer you have approved to control the phone. Only approve your own PC, and turn
+  USB debugging off when you don't need it.
+- Hypercast goes online only to look for updates on GitHub, which you can turn off, and to read Twitch chat
+  while *chat plays* is running.
+- The OBS dock is served to this PC only and protected by a random key. The OBS password is stored encrypted
+  with Windows' own data protection.
+
+## Kurzanleitung auf Deutsch
+
+1. **Hypercast-Setup.exe** aus dem [neuesten Release](https://github.com/Amarok7777/hypercast/releases/latest)
+   herunterladen und starten. Es installiert nur für dein Benutzerkonto und braucht keine Administratorrechte.
+   Warnt Windows, weil die App nicht signiert ist: *Weitere Informationen*, dann *Trotzdem ausführen*.
+2. Das Handy mit einem USB-Datenkabel anschließen. Fehlt am Handy noch etwas, etwa USB-Debugging, zeigt das
+   Bedienfeld die Schritte für deine Handymarke.
+3. In Hypercast unter *Extras* auf *Hypercast in die aktuelle Szene einfügen* klicken. Dafür muss in OBS der
+   WebSocket-Server eingeschaltet sein (*Werkzeuge › WebSocket-Servereinstellungen*).
+4. **Strg+Umschalt+F9** blendet das Bild sofort aus, zum Beispiel bevor du ein Passwort eingibst.
+
+Die ausführliche Anleitung liegt der App als `README.txt` bei und steht auch hier: [docs/README.txt](docs/README.txt).
+
+## Building from source
+
+You need Visual Studio 2022 with the C++ desktop workload and the Windows SDK. All dependencies are in this
+repository; the build downloads nothing.
 
 ```powershell
-.\build.ps1            # app into dist\Hypercast, then release\Hypercast-<version>-win64.zip and release\Hypercast-Setup.exe
-.\build.ps1 -Debug     # debug build
-.\build.ps1 -Compile   # only check that the C++ compiles
-.\release.ps1 1.2.0    # publish on GitHub (needs gh auth login and the release key)
+.\build.ps1              # builds dist\Hypercast, then the portable zip and the installer in release\
+.\build.ps1 -Debug       # debug build without optimisation
+.\build.ps1 -Compile     # only checks that the C++ compiles
+.\release.ps1 <version>  # publishes a GitHub release (needs gh auth login and the release key)
 ```
 
-`version.txt` holds the version, `update-repo.txt` the GitHub repository updates come from.
-The first build makes the update signing key: the private half goes to `%USERPROFILE%\.hypercast-release`,
-the public half to `src/update_key.h`. Keep a copy of the private half somewhere safe; without it no update can be published.
+`version.txt` holds the version number, `update-repo.txt` the repository that installed copies check for updates.
+The first build creates the update signing key: the private half is stored in `%USERPROFILE%\.hypercast-release`,
+the public half in `src/update_key.h`. Keep a backup of the private half. Without it, existing installations can
+no longer receive updates.
 
 ## How it works
 
-| Part | File | What it does |
+Hypercast starts scrcpy's server on the phone through adb and receives the video, the raw sound and the touch
+input over USB or Wi-Fi. Everything after that runs on the PC, most of it on the graphics card.
+
+| Part | Files | What it does |
 |---|---|---|
-| Phone | `src/phone.cpp` | Finds phones over adb (several at once, chosen in the panel), starts scrcpy's server, reads video, raw sound and the touch panel; app names; Wi-Fi and pairing; notices a missing ADB driver; matches the phone's clock to the PC through log markers |
-| Decoder | `src/decoder.cpp` | Windows' H.264 and H.265 decoders in low-latency mode, on the graphics card, or on the processor when that is not possible |
-| Engine | `src/engine.cpp` | Timing, viewer delay, frame generation, upscaling, instant replay, automatic performance steps |
-| Stage | `src/stage.cpp`, `shaders/stage.hlsl` | Canvas, 3D phone, backdrops, filters, glow, touch effects, overlay texts, virtual camera (1080p, 720p, vertical; at least 30 fps) |
-| Frame generation | `shaders/motion.hlsl`, `interp.hlsl` | Symmetric block matching on a 5-level brightness pyramid; per-pixel choice between neighbouring motion vectors |
-| Upscaling | `shaders/fsr.hlsl`, `shaders/gen/` | AMD FSR 1, and Anime4K translated by `tools/anime4k2hlsl.py` |
-| Sound | `src/audio.cpp` | WASAPI with a buffer that adjusts to the phone's clock; slow motion keeps the pitch (WSOLA); detects sudden loud moments |
-| Clips | `src/replay.cpp`, `src/recorder.cpp` | Keeps the original stream in memory (at most 400 MB); clips are written without re-encoding; stage recordings are encoded on the graphics card |
-| Controllers | `src/gamepad.cpp` | XInput controllers, DualShock 4 and DualSense become an Xbox 360 HID device on the phone (scrcpy's UHID messages) |
-| Network | `src/net.cpp` | obs-websocket client, the token-protected OBS dock server, signed updates from GitHub releases |
-| Chat plays | `src/chat.cpp` | Read-only Twitch chat with badges; grid taps and swipes only; who may play, a pause per viewer, `!pause` and `!resume` for moderators |
-| Panel | `ui/index.html`, `ui/lang/*.js`, `src/main.cpp` | WebView2 control panel in six languages, welcome page, profiles per app, own shortcuts, tray icon and Windows notifications, window places, problem reports and crash dumps |
-| Installer | `src/setup/setup.cpp` | Per-user install with Start menu entry, optional desktop shortcut and autostart, an Apps & features entry |
+| Phone | `src/phone.cpp` | Finds phones over adb, starts the server, reads video, sound and the touch panel; app names, Wi-Fi and pairing, missing-driver detection; aligns the phone's clock with the PC's to measure the real delay |
+| Decoder | `src/decoder.cpp` | Windows' H.264 and H.265 decoders in low-latency mode, on the graphics card or, if that is not possible, on the processor |
+| Engine | `src/engine.cpp` | Frame timing, stream delay, frame generation, upscaling, instant replay, automatic performance steps |
+| Output picture | `src/stage.cpp`, `shaders/stage.hlsl` | Canvas, phone frames, backdrops, filters, glow, touch effects, overlays, virtual camera |
+| Frame generation | `shaders/motion.hlsl`, `shaders/interp.hlsl` | Symmetric block matching on a five-level brightness pyramid, with a per-pixel choice between neighbouring motion vectors |
+| Upscaling | `shaders/fsr.hlsl`, `shaders/gen/` | AMD FSR 1, and Anime4K converted to HLSL by `tools/anime4k2hlsl.py` |
+| Sound | `src/audio.cpp` | WASAPI output with a buffer that follows the phone's clock; pitch-preserving slow motion (WSOLA); loudness detection for automatic clips |
+| Clips and recordings | `src/replay.cpp`, `src/recorder.cpp` | Keeps the original stream in memory (up to 400 MB) and writes clips without re-encoding; recordings are encoded on the graphics card |
+| Controllers | `src/gamepad.cpp` | XInput controllers, DualShock 4 and DualSense appear on the phone as an Xbox 360 controller, through scrcpy's UHID messages |
+| Network | `src/net.cpp` | obs-websocket client, the OBS dock server, signed updates from GitHub releases |
+| Chat plays | `src/chat.cpp` | Read-only Twitch chat with badges; taps on a grid and swipes only |
+| Panel | `ui/index.html`, `ui/lang/*.js`, `src/main.cpp` | WebView2 control panel, windows, shortcuts, tray icon and notifications, profiles, problem reports and crash dumps |
+| Installer | `src/setup/setup.cpp` | Per-user installation with Start menu entry, optional desktop shortcut and autostart, and an entry in *Apps & features* |
 
-The output window's swap chain always has the canvas size, so OBS Game Capture records the full canvas
-however small the window is.
+The output window's swap chain always has the size of the canvas, so OBS captures the full resolution no matter
+how large the window is on screen.
 
-## Test modes
+## Test options
 
-These also change the saved settings.
+Command-line switches used during development. They also change the saved settings.
 
 ```powershell
-Hypercast.exe --file clip.h264 --size 1080x2340 --fps 30          # play a raw H.264 file (with access unit delimiters) instead of the phone
+Hypercast.exe --file clip.h264 --size 1080x2340 --fps 30          # plays a raw H.264 file (with access unit delimiters) instead of a phone
 Hypercast.exe --bench clip.h264 --size 2656x1200 --report out.txt # frame generation quality: hides every second frame and compares
 Hypercast.exe --set frameGen=1 --shot shot.png --shot-after 6 --stats stats.txt --quit-after 10
-Hypercast.exe --slow-gpu 4                                        # pretend the graphics card is 4x slower (automatic performance)
-Hypercast.exe --soft-decode                                       # decode on the processor
-Hypercast.exe --panel-js "post('testpad')"                        # run a panel command once the panel has loaded
-Hypercast.exe --minimized                                         # how autostart opens it
+Hypercast.exe --slow-gpu 4                                        # pretends the graphics card is four times slower
+Hypercast.exe --soft-decode                                       # decodes on the processor
+Hypercast.exe --panel-js "post('testpad')"                        # runs a panel command once the panel has loaded
+Hypercast.exe --minimized                                         # starts minimised, as autostart does
 ```
 
-The screenshots above come from `--file` with a generated fractal clip, not from a real phone.
+The screenshots on this page were made with `--file` and a generated fractal video, not with a real phone.
 
-## Measured on the developer's PC (a current desktop graphics card, a mid-range Android 15 phone)
+## Measurements
 
-- Delay from phone to screen: the same as plain scrcpy (82 ms vs 83 ms in the same test); Hypercast's own
-  estimate from capture on the phone to output is about 65 ms.
-- Frame generation on a 60 fps game-like clip with every second frame hidden: 32.4 dB against
-  21.3 dB for repeating frames; instant mode 28.5 dB. About 2 ms GPU time per frame at 2656x1200.
-- 4K canvas with the best AI upscaler and 240 fps frame generation: 2.3 ms GPU time per frame on that card.
-- H.265 decoding: 0.4 ms per frame on the graphics card, 4.4 ms on the processor.
-- OBS Game Capture: full 2560x1440 canvas at 60 fps, also while the window is minimised.
+Measured on the developer's PC with a current desktop graphics card and a mid-range Android 15 phone.
 
-## Licences
+| What | Result |
+|---|---|
+| Delay from the phone's screen to the PC's screen | 82 ms; plain scrcpy measured 83 ms in the same test |
+| Frame generation on a 60 fps game-like clip, every second frame hidden | 32.4 dB interpolated, 28.5 dB predicted, 21.3 dB when frames are repeated |
+| Graphics card time at 2656×1200 with frame generation | about 2 ms per frame |
+| 4K canvas, best AI level, 240 fps | 2.3 ms per frame |
+| H.265 decoding | 0.4 ms per frame on the graphics card, 4.4 ms on the processor |
 
-scrcpy server and adb (Apache 2.0), AMD FSR 1 (MIT), Anime4K (MIT), WebView2 SDK loader. See `dist/Hypercast/licenses`.
+## Credits and licences
+
+Hypercast builds on the work of others:
+
+- [scrcpy](https://github.com/Genymobile/scrcpy) by Genymobile, for the server on the phone, and adb from the
+  Android SDK Platform Tools, both under the Apache License 2.0 (`third_party/scrcpy/LICENSE.txt`)
+- AMD FidelityFX Super Resolution 1, MIT License (`third_party/fsr1/ffx_fsr1.h`)
+- [Anime4K](https://github.com/bloc97/Anime4K) by bloc97, MIT License (`third_party/anime4k/LICENSE`)
+- The Microsoft WebView2 SDK (`third_party/webview2/LICENSE.txt`)
+
+The installed app includes these licences in its `licenses` folder.

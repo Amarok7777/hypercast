@@ -42,7 +42,7 @@ static bool keysPaused;
 static NOTIFYICONDATAW tray{sizeof tray};
 static std::atomic<bool> checking{false};
 static string crashNote;                     // a crash report from the last run, offered once
-enum { HK_HIDE = 1, HK_CLIP, HK_REPLAY, HK_SHOT, HK_RECORD };
+enum { HK_HIDE = 1, HK_CLIP, HK_REPLAY, HK_SHOT, HK_RECORD, HK_FULL };
 
 // --- small helpers ------------------------------------------------------------------------------
 static void Toast(const string& text, const wstring& file = L"") {
@@ -69,7 +69,7 @@ static void Background(std::function<void()> f) {
 static void RegisterKeys() {
     Settings s = GetSettings();
     const std::tuple<int, int, const char*> keys[] = {{HK_HIDE, s.keyHide, "keyHide"}, {HK_CLIP, s.keyClip, "keyClip"}, {HK_REPLAY, s.keyReplay, "keyReplay"},
-                                                     {HK_SHOT, s.keyShot, "keyShot"}, {HK_RECORD, s.keyRecord, "keyRecord"}};
+                                                     {HK_SHOT, s.keyShot, "keyShot"}, {HK_RECORD, s.keyRecord, "keyRecord"}, {HK_FULL, s.keyFull, "keyFull"}};
     hotkeysOk = true;
     hotkeyFails.clear();
     for (auto [id, v, name] : keys) {
@@ -277,12 +277,29 @@ static void FitCanvas() {
     SetWindowPos(canvasWnd, nullptr, (w - fw) / 2, (h - fh) / 2, std::max(fw, 1), std::max(fh, 1), SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
+// The screens in Windows' order, for the fullscreen choice.
+static std::vector<MONITORINFOEXW> Screens() {
+    std::vector<MONITORINFOEXW> list;
+    EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR mon, HDC, RECT*, LPARAM p) -> BOOL {
+        MONITORINFOEXW m{};
+        m.cbSize = sizeof m;
+        GetMonitorInfoW(mon, &m);
+        ((std::vector<MONITORINFOEXW>*)p)->push_back(m);
+        return TRUE;
+    }, (LPARAM)&list);
+    std::sort(list.begin(), list.end(), [](auto& a, auto& b) { return wcscmp(a.szDevice, b.szDevice) < 0; });   // \\.\DISPLAY1, 2, ...
+    return list;
+}
+
 static void ToggleFullscreen() {
     DWORD style = GetWindowLong(outWnd, GWL_STYLE);
     if (!fullscreen) {
         MONITORINFO m{sizeof m};
         GetWindowPlacement(outWnd, &placement);
         GetMonitorInfo(MonitorFromWindow(outWnd, MONITOR_DEFAULTTONEAREST), &m);
+        auto screens = Screens();
+        int pick = GetSettings().fullMonitor;
+        if (pick >= 1 && pick <= (int)screens.size()) m.rcMonitor = screens[pick - 1].rcMonitor;
         SetWindowLong(outWnd, GWL_STYLE, style & ~WS_OVERLAPPEDWINDOW);
         SetWindowPos(outWnd, HWND_TOP, m.rcMonitor.left, m.rcMonitor.top, m.rcMonitor.right - m.rcMonitor.left, m.rcMonitor.bottom - m.rcMonitor.top, SWP_FRAMECHANGED);
     } else {
@@ -459,11 +476,16 @@ static string StateJson(bool dockView) {
     for (auto& e : phone.Phones())
         phonesJson += (phonesJson.size() > 1 ? "," : "") + Format("{\"serial\":%s,\"name\":%s,\"wifi\":%s}", JsonText(e.serial).c_str(), JsonText(e.name).c_str(), e.wireless ? "true" : "false");
     phonesJson += "]";
+    string screensJson = "[";
+    for (auto& m : Screens())
+        screensJson += (screensJson.size() > 1 ? "," : "") + Format("{\"w\":%ld,\"h\":%ld,\"main\":%s}", m.rcMonitor.right - m.rcMonitor.left, m.rcMonitor.bottom - m.rcMonitor.top,
+                                                                     (m.dwFlags & MONITORINFOF_PRIMARY) ? "true" : "false");
+    screensJson += "]";
     return Format("{\"version\":\"%s\",\"uiLang\":\"%s\",\"dock\":%s,\"settings\":%s,\"phone\":{\"state\":\"%s\",\"name\":%s,\"problem\":%s,\"app\":%s,\"appName\":%s,\"driver\":%s,\"link\":\"%s\"},"
                   "\"profile\":%s,\"stats\":{\"source\":%.1f,\"output\":%.1f,\"delay\":%.1f,\"total\":%.1f,\"decode\":%.2f,\"gpu\":%.2f,\"mbit\":%.1f,"
                   "\"video\":\"%dx%d\",\"canvas\":\"%dx%d\",\"multiplier\":%d,\"replaying\":%s,\"hidden\":%s,\"reduced\":%s,\"vcam\":%s},"
                   "\"gpu\":%s,\"battery\":%d,\"temp\":%.1f,\"panic\":%s,\"chat\":%s,\"chatOn\":%s,\"hotkeys\":%s,\"gamepads\":%d,"
-                  "\"obsScenes\":%s,\"dockUrl\":%s,\"update\":%s,\"busy\":%s,\"hevc\":%s,\"recording\":%.0f,\"buffer\":%.0f,\"phones\":%s,\"keyFails\":%s,\"notes\":%s,\"progress\":%.2f,\"checking\":%s,\"crash\":%s,\"toast\":%s}",
+                  "\"obsScenes\":%s,\"dockUrl\":%s,\"update\":%s,\"busy\":%s,\"hevc\":%s,\"recording\":%.0f,\"buffer\":%.0f,\"phones\":%s,\"keyFails\":%s,\"notes\":%s,\"progress\":%.2f,\"checking\":%s,\"crash\":%s,\"fullscreen\":%s,\"screens\":%s,\"toast\":%s}",
                   APP_VERSION, uiLang.c_str(), dockView ? "true" : "false", s.ToJson().c_str(), StateName(phone.State()), JsonText(phone.Name()).c_str(),
                   JsonText(phone.Problem()).c_str(), JsonText(app).c_str(), JsonText(phone.AppLabel(app)).c_str(), JsonText(phone.DriverBrand()).c_str(), phone.Wireless() ? "wifi" : "usb",
                   !app.empty() && profileApp == app ? "true" : "false", st.sourceFps, st.outputFps, st.delayMs, std::isnan(off) ? 0.f : st.totalMs,
@@ -472,7 +494,7 @@ static string StateJson(bool dockView) {
                   g.batteryTemp / 10.0, g.panic ? "true" : "false", JsonText(chat.Status()).c_str(), chat.On() ? "true" : "false",
                   hotkeysOk ? "true" : "false", gamepads.Connected(), scenes.c_str(), JsonText(dockView ? "" : dock.Url()).c_str(),
                   updateReady ? JsonText(update.version).c_str() : "null", busy ? "true" : "false", Decoder::HevcAvailable() ? "true" : "false", engine.RecordingSeconds(), engine.BufferMB(), phonesJson.c_str(), JsonText(hotkeyFails).c_str(),
-                  JsonText(updateReady ? update.notes : "").c_str(), (float)g.updateProgress, checking ? "true" : "false", JsonText(crashNote).c_str(), toast.c_str());
+                  JsonText(updateReady ? update.notes : "").c_str(), (float)g.updateProgress, checking ? "true" : "false", JsonText(crashNote).c_str(), fullscreen ? "true" : "false", screensJson.c_str(), toast.c_str());
 }
 
 static void Tick() {
@@ -502,6 +524,97 @@ static void ReplayChanged(bool started) {
     });
 }
 
+// --- the cursor over the output window -----------------------------------------------------------------
+// A round "finger" instead of Windows' arrow. OBS draws the cursor into the stream when Capture Cursor
+// is on, so it should look like a touch: a ring that fills while pressed and gets out of the way
+// when the mouse rests.
+static HCURSOR ringCursor, pressCursor;
+static bool mouseDown, cursorHidden;
+static double lastMove;
+static POINT lastPos{-1, -1};
+static LPARAM lastTouch;                     // where the finger is, to lift it there
+
+static HCURSOR MakeCursor(int size, bool pressedLook) {
+    std::vector<float> px(size_t(size) * size * 4, 0.f);         // premultiplied RGBA
+    float c = size / 2.f, R = size * 0.34f, w = std::max(1.6f, size * 0.07f);
+    auto over = [&](int i, float r, float g, float b, float a) {
+        float* d = &px[size_t(i) * 4];
+        for (int k = 0; k < 3; k++) d[k] = (k == 0 ? r : k == 1 ? g : b) * a + d[k] * (1 - a);
+        d[3] = a + d[3] * (1 - a);
+    };
+    for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++) {
+            float d = std::hypot(x + 0.5f - c, y + 0.5f - c);
+            auto cover = [&](float inner, float outer) { return std::clamp(std::min(d - inner, outer - d) + 0.5f, 0.f, 1.f); };
+            int i = y * size + x;
+            float fill = cover(-1, pressedLook ? R : R - w / 2), tone = pressedLook ? 0.86f : 1.f;   // pressed: light grey, so it shows on white too
+            over(i, tone, tone, tone, fill * (pressedLook ? 0.62f : 0.14f));   // soft inside
+            over(i, 0, 0, 0, cover(R + w / 2 - 0.6f, R + w / 2 + 1.4f) * 0.5f);    // a dark edge outside only: visible on white
+            over(i, 1, 1, 1, cover(R - w / 2, R + w / 2) * 0.96f);             // the ring
+        }
+    BITMAPV5HEADER h{};
+    h.bV5Size = sizeof h;
+    h.bV5Width = size;
+    h.bV5Height = -size;
+    h.bV5Planes = 1;
+    h.bV5BitCount = 32;
+    h.bV5Compression = BI_BITFIELDS;
+    h.bV5RedMask = 0x00FF0000;
+    h.bV5GreenMask = 0x0000FF00;
+    h.bV5BlueMask = 0x000000FF;
+    h.bV5AlphaMask = 0xFF000000;
+    void* bits = nullptr;
+    HDC dc = GetDC(nullptr);
+    HBITMAP color = CreateDIBSection(dc, (BITMAPINFO*)&h, DIB_RGB_COLORS, &bits, nullptr, 0);
+    ReleaseDC(nullptr, dc);
+    if (!color) return LoadCursor(nullptr, IDC_ARROW);
+    auto* out = (uint32_t*)bits;
+    for (int i = 0; i < size * size; i++) {                      // cursors take straight alpha
+        float a = px[size_t(i) * 4 + 3];
+        auto ch = [&](int k) { return uint32_t(std::clamp(a > 0 ? px[size_t(i) * 4 + k] / a : 0.f, 0.f, 1.f) * 255 + 0.5f); };
+        out[i] = uint32_t(a * 255 + 0.5f) << 24 | ch(0) << 16 | ch(1) << 8 | ch(2);
+    }
+    std::vector<uint8_t> zero(size_t((size + 15) / 16 * 2) * size, 0);
+    HBITMAP mask = CreateBitmap(size, size, 1, 1, zero.data());
+    ICONINFO ii{FALSE, DWORD(size / 2), DWORD(size / 2), mask, color};
+    HCURSOR cur = (HCURSOR)CreateIconIndirect(&ii);
+    DeleteObject(color);
+    DeleteObject(mask);
+    return cur ? cur : LoadCursor(nullptr, IDC_ARROW);
+}
+
+static HCURSOR OutputCursor() {
+    int mode = GetSettings().cursor;
+    if (mode == 0) return LoadCursor(nullptr, IDC_ARROW);
+    if (mode == 2 || cursorHidden) return nullptr;
+    if (!ringCursor) {
+        int size = MulDiv(30, GetDpiForWindow(outWnd), 96);
+        ringCursor = MakeCursor(size, false);
+        pressCursor = MakeCursor(size, true);
+    }
+    return mouseDown ? pressCursor : ringCursor;
+}
+
+// Every mouse move shows the cursor again; the timer hides it after 2.5 s of rest.
+static void MouseMoved(HWND h, LPARAM l) {
+    POINT p{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+    ClientToScreen(h, &p);
+    if (p.x == lastPos.x && p.y == lastPos.y) return;            // Windows also sends moves that aren't
+    lastPos = p;
+    lastMove = NowMs();
+    if (cursorHidden) { cursorHidden = false; SetCursor(OutputCursor()); }
+}
+
+static void CursorTimer() {
+    POINT p;
+    GetCursorPos(&p);
+    HWND under = WindowFromPoint(p);
+    if (GetSettings().cursor == 1 && !cursorHidden && !mouseDown && NowMs() - lastMove > 2500 && (under == canvasWnd || under == outWnd)) {
+        cursorHidden = true;
+        SetCursor(nullptr);
+    }
+}
+
 // --- windows ----------------------------------------------------------------------------------------
 static LRESULT CALLBACK CanvasProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     auto touch = [&](Phone::Action a) {
@@ -513,9 +626,29 @@ static LRESULT CALLBACK CanvasProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return on;
     };
     switch (m) {
-        case WM_LBUTTONDOWN: SetFocus(h); if (touch(Phone::Down)) { pressed = true; SetCapture(h); } return 0;
-        case WM_MOUSEMOVE: if (pressed) touch(Phone::Move); return 0;
-        case WM_LBUTTONUP: if (pressed) { touch(Phone::Up); pressed = false; ReleaseCapture(); } return 0;
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONDBLCLK:
+            // A double click beside the phone switches fullscreen; on the phone it is just a second tap.
+            SetFocus(h);
+            mouseDown = true;
+            SetCursor(OutputCursor());
+            SetCapture(h);                       // the release comes here even outside the window
+            lastTouch = l;
+            if (touch(Phone::Down) && (m == WM_LBUTTONDOWN || GetSettings().control)) pressed = true;
+            else if (m == WM_LBUTTONDBLCLK) { ReleaseCapture(); ToggleFullscreen(); }
+            return 0;
+        case WM_MOUSEMOVE: MouseMoved(h, l); if (pressed) { lastTouch = l; touch(Phone::Move); } return 0;
+        case WM_LBUTTONUP:
+            if (pressed) { touch(Phone::Up); pressed = false; }
+            ReleaseCapture();
+            return 0;
+        case WM_CAPTURECHANGED:                  // also when another window took the mouse mid-touch
+            l = lastTouch;
+            if (pressed) { touch(Phone::Up); pressed = false; }
+            mouseDown = false;
+            SetCursor(OutputCursor());
+            return 0;
+        case WM_TIMER: CursorTimer(); return 0;
         case WM_RBUTTONDOWN: phone.BackOrWake(); return 0;
         case WM_MBUTTONDOWN: phone.Key(3); return 0;
         case WM_MOUSEWHEEL: {
@@ -529,7 +662,7 @@ static LRESULT CALLBACK CanvasProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_KEYDOWN: {
-            if (w == VK_F11) { ToggleFullscreen(); return 0; }
+            if (w == VK_F11 || (w == VK_ESCAPE && fullscreen)) { ToggleFullscreen(); return 0; }   // Esc leaves fullscreen first
             if (!GetSettings().control) return 0;
             static const std::map<WPARAM, int> keys = {{VK_RETURN, 66}, {VK_BACK, 67}, {VK_DELETE, 112}, {VK_LEFT, 21}, {VK_RIGHT, 22}, {VK_UP, 19},
                                                        {VK_DOWN, 20}, {VK_TAB, 61}, {VK_ESCAPE, 4}, {VK_HOME, 3}, {VK_PRIOR, 92}, {VK_NEXT, 93}};
@@ -540,7 +673,7 @@ static LRESULT CALLBACK CanvasProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_CHAR:
             if (w >= 32 && GetSettings().control) { wchar_t s[2] = {(wchar_t)w, 0}; phone.Text(Narrow(s)); }
             return 0;
-        case WM_SETCURSOR: SetCursor(LoadCursor(nullptr, IDC_ARROW)); return TRUE;
+        case WM_SETCURSOR: if (LOWORD(l) != HTCLIENT) break; SetCursor(OutputCursor()); return TRUE;
         case WM_ERASEBKGND: return 1;
         case WM_PAINT: ValidateRect(h, nullptr); return 0;
     }
@@ -566,7 +699,11 @@ static LRESULT CALLBACK OutputProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             FitCanvas();
             return 0;
         case WM_SETFOCUS: SetFocus(canvasWnd); return 0;
-        case WM_KEYDOWN: if (w == VK_F11) ToggleFullscreen(); return 0;
+        case WM_KEYDOWN: if (w == VK_F11 || (w == VK_ESCAPE && fullscreen)) ToggleFullscreen(); return 0;
+        case WM_LBUTTONDBLCLK: ToggleFullscreen(); return 0;          // on the black bars beside the picture
+        case WM_MOUSEMOVE: MouseMoved(h, l); return 0;
+        case WM_SETCURSOR: if (LOWORD(l) != HTCLIENT) break; SetCursor(OutputCursor()); return TRUE;
+        case WM_DPICHANGED: if (ringCursor) { DestroyCursor(ringCursor); DestroyCursor(pressCursor); ringCursor = pressCursor = nullptr; } break;
         case WM_ERASEBKGND: { RECT r; GetClientRect(h, &r); FillRect((HDC)w, &r, (HBRUSH)GetStockObject(BLACK_BRUSH)); return 1; }
         case WM_CLOSE: DestroyWindow(panelWnd); return 0;
     }
@@ -587,6 +724,7 @@ static LRESULT CALLBACK PanelProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             else if (w == HK_REPLAY) engine.PlayReplay();
             else if (w == HK_SHOT) Command("shot");
             else if (w == HK_RECORD) Command("record");
+            else if (w == HK_FULL) ToggleFullscreen();
             return 0;
         case WM_TRAY:
             if (LOWORD(l) == WM_LBUTTONUP || LOWORD(l) == NIN_BALLOONUSERCLICK) ShowPanel();
@@ -856,6 +994,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     RegisterClassExW(&c);
     c.lpfnWndProc = OutputProc;
     c.lpszClassName = L"HypercastOutput";
+    c.style = CS_DBLCLKS;
     c.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
     RegisterClassExW(&c);
     c.lpfnWndProc = CanvasProc;
@@ -871,6 +1010,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     panelWnd = CreateWindowExW(0, L"HypercastPanel", L"Hypercast", WS_OVERLAPPEDWINDOW, wa.left + 30, wa.top + 20, pw, ph, nullptr, nullptr, inst, nullptr);
     outWnd = CreateWindowExW(0, L"HypercastOutput", L"Hypercast Output", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, wa.left + 50 + pw, wa.top + 20, ow, oh, nullptr, nullptr, inst, nullptr);
     canvasWnd = CreateWindowExW(0, L"HypercastCanvas", nullptr, WS_CHILD | WS_VISIBLE, 0, 0, ow, oh, outWnd, nullptr, inst, nullptr);
+    SetTimer(canvasWnd, 1, 400, nullptr);                         // hides a resting cursor
     BOOL dark = TRUE;
     for (HWND h : {panelWnd, outWnd}) DwmSetWindowAttribute(h, 20, &dark, sizeof dark);    // dark title bars
     COLORREF caption = RGB(32, 32, 32);                                                        // the panel's title bar matches its page

@@ -1,4 +1,5 @@
 #include "gamepad.h"
+#include <cmath>
 #include <hidsdi.h>
 #include <setupapi.h>
 #include <xinput.h>
@@ -16,14 +17,21 @@ enum : unsigned { SOUTH = 0x0001, EAST = 0x0002, WEST = 0x0008, NORTH = 0x0010, 
 
 static void Put16(uint8_t* p, unsigned v) { p[0] = uint8_t(v); p[1] = uint8_t(v >> 8); }
 
+// Sticks rest a little off centre and jitter there, which would send the phone a steady stream of
+// tiny movements. A small round dead zone (8 %) keeps them still; beyond it the range is stretched
+// back to full, so small movements still start at zero. Values -32768..32767, y up.
+static void Stick(int x, int y, uint8_t* out) {
+    const double dz = 2600, m = std::sqrt(double(x) * x + double(y) * y);
+    double k = m < dz ? 0 : std::min(1.0, (m - dz) / (32767 - dz)) * 32767 / m;
+    int sx = std::clamp(int(std::lround(x * k)), -32768, 32767), sy = std::clamp(int(std::lround(-y * k)), -32768, 32767);   // HID: down is positive
+    Put16(out, unsigned(sx + 0x8000));
+    Put16(out + 2, unsigned(sy + 0x8000));
+}
+
 // One 15-byte input report from an XInput state.
 static void FromXInput(const XINPUT_GAMEPAD& g, uint8_t* r) {
-    auto x = [](SHORT v) { return unsigned(int(v) + 0x8000); };
-    auto y = [](SHORT v) { return unsigned(std::min(-int(v), 32767) + 0x8000); };   // HID: down is positive
-    Put16(r + 0, x(g.sThumbLX));
-    Put16(r + 2, y(g.sThumbLY));
-    Put16(r + 4, x(g.sThumbRX));
-    Put16(r + 6, y(g.sThumbRY));
+    Stick(g.sThumbLX, g.sThumbLY, r);
+    Stick(g.sThumbRX, g.sThumbRY, r + 4);
     Put16(r + 8, g.bLeftTrigger * 32767u / 255);
     Put16(r + 10, g.bRightTrigger * 32767u / 255);
     const std::pair<WORD, unsigned> map[] = {
@@ -50,7 +58,9 @@ static bool FromPlayStation(const uint8_t* d, int n, bool dualsense, uint8_t* r)
     if (n < o + 10) return false;
     int b0 = full ? o + 7 : o + 4, l2 = full ? o + 4 : o + 7;
     uint8_t buttons0 = d[b0], buttons1 = d[b0 + 1], buttons2 = d[b0 + 2];
-    for (int i = 0; i < 4; i++) Put16(r + i * 2, d[o + i] * 257u);
+    auto axis = [&](int i) { return (int(d[o + i]) - 128) * 256; };
+    Stick(axis(0), -axis(1), r);                 // PlayStation sticks report down as positive already
+    Stick(axis(2), -axis(3), r + 4);
     Put16(r + 8, d[l2] * 32767u / 255);
     Put16(r + 10, d[l2 + 1] * 32767u / 255);
     unsigned b = 0;

@@ -143,7 +143,10 @@ struct PipeProcess {
     X(int, keyClip, 1657)                                                                   \
     X(int, keyReplay, 1658)                                                                 \
     X(int, keyShot, 1655)                                                                   \
-    X(int, keyRecord, 1654)
+    X(int, keyRecord, 1654)                                                                 \
+    X(int, keyFull, 1653)      /* Ctrl+Shift+F6 */                                           \
+    X(int, cursor, 1)          /* over the output window: 0 Windows arrow, 1 touch circle, 2 none */ \
+    X(int, fullMonitor, 0)     /* fullscreen on: 0 the window's screen, n the n-th screen */
 
 struct Settings {
 #define X(type, name, def) type name = def;

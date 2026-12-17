@@ -126,7 +126,7 @@ void Engine::Loop() {
                 SYSTEMTIME st;
                 GetLocalTime(&st);
                 wchar_t name[96];
-                swprintf_s(name, L"\\Hypercast Stage %04d-%02d-%02d %02d-%02d-%02d.mp4", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+                swprintf_s(name, L"\\Hypercast Recording %04d-%02d-%02d %02d-%02d-%02d.mp4", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
                 if (!recorder.Start(gpu.dev.Get(), canvasW, canvasH, ClipsDir() + name) && done) done(L"");
             }
         }
