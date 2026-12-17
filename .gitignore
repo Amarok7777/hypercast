@@ -1,0 +1,10 @@
+# build output
+build/
+dist/
+release/
+*.obj
+*.pdb
+*.ilk
+# never commit the private release key (it lives in %USERPROFILE%\.hypercast-release anyway)
+*.bin
+update-key*
